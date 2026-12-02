@@ -11,7 +11,7 @@ Phase 2: FTS5 phrase MATCH          only if Phase 1 returned nothing
   SELECT data FROM users JOIN users_fts WHERE users_fts MATCH ?
 ```
 
-LIKE searches substrings and ranks exact names first. FTS5 searches a quoted phrase only when LIKE returns no rows; it does not perform typo correction or approximate matching.
+LIKE searches substrings and ranks exact names first. FTS5 searches a quoted phrase only when LIKE returns no rows. Its `porter` tokenizer matches word stems, so `deploying` finds `deploy`, but it does no typo correction.
 
 A query equal to a cached ID ranks that row above every name match and passes the discovery filters (bots, archived channels), as `--id` would. Otherwise an ID would reach FTS5 and return the channels whose topic or purpose mentions it.
 
@@ -38,10 +38,10 @@ A refresh fetches Slack data before opening a write transaction. `BEGIN IMMEDIAT
 
 1. **`slack/types.rs`**: add to the struct (or under `SlackUser::profile`, etc.).
 2. **`cache/schema.rs`**: add a generated column whose expression extracts the JSON path. Bump `SCHEMA_VERSION`.
-3. **`cache/{users,channels}.rs`**: if the field affects search ranking, also add it to the FTS5 virtual table column list and re-index after migration.
+3. **`cache/schema.rs`**: if the field affects search, also add it to the `*_fts` table's column list and to its insert, delete and update triggers. The version bump rebuilds every table, and the next refresh fills the index through the triggers.
 
 ## Execution and partitioning
 
-Async callers use `execute` for synchronous reads. Cache creation and snapshot writes already run on bounded blocking workers. The worker owns its transaction until completion, even when its async caller is cancelled.
+Async callers use `execute` for synchronous reads. Cache creation runs on Tokio's blocking pool, and snapshot writes run on the cache's one-permit `writer` executor. The worker owns its transaction until completion, even when its async caller is cancelled.
 
 The CLI places each cache below an authorization-specific directory. Stored profile identity and authorization time remain stable through token rotation; a new login gets a new cache. Environment user/bot credentials and API endpoints are isolated. An unpartitioned legacy database is never reused.

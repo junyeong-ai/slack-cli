@@ -115,7 +115,7 @@ Both RTS methods are wired in: `assistant.search.context` runs the query, `assis
 
 ## Response shapes
 
-Domain types in `slack/types.rs` are shared across modules. Module-local result structs (e.g. `SearchMessageResult`) stay private to their module unless re-exported via `slack/mod.rs`.
+Domain types in `slack/types.rs` are shared across modules. Module-local result structs (e.g. `SearchMessageResult`) live in their own module, and `slack/mod.rs` re-exports the ones callers name directly.
 
 ## Conversation targets
 
