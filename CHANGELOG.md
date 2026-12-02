@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking:** `messages --json --expand date` and `thread --json --expand date` write `date` as RFC 3339 in the local time zone with its offset, such as `2026-12-02T09:08:41+09:00`, instead of `YYYY-MM-DD HH:MM:SS` in UTC. A program can tell which instant it names wherever it reads it, and `ts` still carries the instant in seconds.
+- `auth status` shows a token's expiry in local time, as every other text output does, instead of in UTC.
+- sha2 moves to 0.11.3, because crates.io yanked 0.11.2 and `cargo deny` refuses a yanked crate.
+
+### Fixed
+
+- Every time a person reads is local. `messages --expand date`, the `events pull` listing, the daemon's `line` stdout format and a channel's `created` cell showed UTC without saying so, while a `YYYY-MM-DD` argument means local midnight: in Seoul, `messages --oldest 2026-12-02` listed its first messages as `2026-12-01 15:...`, and a channel created at 08:02 on 6 January showed 5 January.
+- The README says what `uninstall.sh --yes` deletes: every login in `auth.json`, the cache and events not yet read, which Slack will not send again. It also corrects `retry.max_attempts`, which counts the first request, the `messages --expand` example, which needs `--json`, and which environment tokens move events to the `env` namespace. `auth login --help` names the method a given token selects.
+
 ## [0.22.0] - 2026-11-28
 
 ### Changed
