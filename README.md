@@ -477,6 +477,7 @@ Slack, OAuth, 릴리스 다운로드, Socket Mode를 포함한 모든 연결은 
 - `--expand <fields>` — 기본 필드에 추가로 노출할 필드. 목록에 없는 이름은 종료 코드 `2`로 거부
   - 계산 필드: `date`, `user_name`
   - 응답 필드: `blocks`, `attachments`, `reactions`, `edited`, `parent_user_id`, `reply_users`, `reply_users_count`, `latest_reply`, `channel`, `permalink`
+  - `date`는 `ts`가 가리키는 시각을 시스템 시간대로 나타냅니다. 텍스트 출력은 `2026-12-02 09:08:41`, `--json`은 오프셋을 포함한 `2026-12-02T09:08:41+09:00`이며, `YYYY-MM-DD` 인자를 해석하는 시간대와 같습니다
 
 `messages_fields` 기본값(lean): `ts`, `user`, `bot_id`, `username`, `text`, `thread_ts`, `reply_count`, `subtype`, `files`, `metadata`. `files`는 공유된 파일마다 `{id, name, title, mimetype, size, mode, permalink}`만 담으며, 파일만 올린 메시지는 `text`가 비어 있습니다. AI 에이전트 컨텍스트 절약을 위해 기본 출력은 가볍게 유지하며, 풍부한 필드는 `--expand` 로 명시 opt-in 합니다.
 

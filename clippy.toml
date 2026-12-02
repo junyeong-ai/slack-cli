@@ -8,4 +8,5 @@ disallowed-methods = [
     { path = "tokio_tungstenite::connect_async_tls_with_config", reason = "use `net::connect_websocket`, so Socket Mode shares the CLI's trust store" },
     { path = "tokio_tungstenite::client_async_tls", reason = "use `net::connect_websocket`, so Socket Mode shares the CLI's trust store" },
     { path = "tokio_tungstenite::client_async_tls_with_config", reason = "use `net::connect_websocket`, so Socket Mode shares the CLI's trust store" },
+    { path = "jiff::Timestamp::strftime", reason = "it formats in UTC without saying so; use `local_time` for a person or `rfc3339::format` for data" },
 ]

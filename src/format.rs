@@ -1,5 +1,6 @@
 use crate::cache::SqliteCache;
 use crate::events::{DaemonStatus, Event, PruneOutcome, StoreCaps, StoreStats};
+use crate::local_time;
 use crate::slack::types::{MessageFile, SlackChannel, SlackMessage, SlackUser};
 use crate::slack::{
     Bookmark, CustomEmoji, MessageReactions, PinnedMessage, ScheduleResponse, ScheduledMessage,
@@ -7,7 +8,7 @@ use crate::slack::{
 };
 use crate::update::install::Signature;
 use crate::update::{Action, UpdateOutcome};
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
@@ -398,9 +399,8 @@ fn channel_cell(ch: &SlackChannel, field: ChannelField) -> String {
             .created
             .map(|ts| {
                 Timestamp::from_second(ts)
-                    .ok()
-                    .map(|time| time.strftime("%Y-%m-%d").to_string())
-                    .unwrap_or_else(|| ts.to_string())
+                    .map(|time| local_time::zoned(time).strftime("%Y-%m-%d").to_string())
+                    .unwrap_or_else(|_| ts.to_string())
             })
             .unwrap_or_else(|| "-".to_string()),
         ChannelField::Creator => text(ch.creator.as_ref()),
@@ -484,7 +484,9 @@ fn render_messages(
         };
 
         let ts_display = if expand_date {
-            format_timestamp(&msg.ts).unwrap_or_else(|| msg.ts.clone())
+            message_time(&msg.ts)
+                .map(local_time::datetime)
+                .unwrap_or_else(|| msg.ts.clone())
         } else {
             msg.ts.clone()
         };
@@ -518,9 +520,9 @@ fn project_message(
         map.retain(|key, _| allowed.contains(key.as_str()));
 
         if allowed.contains(MessageField::Date.as_str())
-            && let Some(date_str) = format_timestamp(&msg.ts)
+            && let Some(time) = message_time(&msg.ts)
         {
-            map.insert("date".to_string(), json!(date_str));
+            map.insert("date".to_string(), json!(local_time::rfc3339(time)));
         }
         if allowed.contains(MessageField::UserName.as_str())
             && let Some(user_id) = &msg.user
@@ -532,11 +534,11 @@ fn project_message(
     Ok(value)
 }
 
-fn format_timestamp(ts: &str) -> Option<String> {
-    let ts_secs: i64 = ts.split('.').next()?.parse().ok()?;
-    Timestamp::from_second(ts_secs)
-        .ok()
-        .map(|time| time.strftime("%Y-%m-%d %H:%M:%S").to_string())
+/// The second a message's `ts` names. The digits after the dot only order
+/// messages within that second.
+fn message_time(ts: &str) -> Option<Timestamp> {
+    let seconds: i64 = ts.split('.').next()?.parse().ok()?;
+    Timestamp::from_second(seconds).ok()
 }
 
 fn resolve_user_name(user_id: &str, cache: Option<&SqliteCache>) -> Option<String> {
@@ -949,7 +951,7 @@ pub fn print_events(events: &[Event], as_json: bool) -> Result<(), OutputError> 
         outln!(
             "{:>6}  {}  [{}]  {}  {}  {}",
             event.seq,
-            event.received_at.strftime("%Y-%m-%d %H:%M:%S"),
+            local_time::datetime(event.received_at),
             event.matched.join(","),
             event.kind.as_str(),
             event.channel.as_deref().unwrap_or("-"),
@@ -1165,11 +1167,7 @@ fn human_bytes(bytes: u64) -> String {
 /// an error, and a raw number there would be the only place the CLI shows one.
 pub fn format_epoch(seconds: i64) -> String {
     Timestamp::from_second(seconds)
-        .map(|time| {
-            time.to_zoned_datetime(TimeZone::system())
-                .strftime("%Y-%m-%d %H:%M:%S")
-                .to_string()
-        })
+        .map(local_time::datetime)
         .unwrap_or_else(|_| seconds.to_string())
 }
 

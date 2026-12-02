@@ -5,6 +5,7 @@ pub mod cli;
 pub mod config;
 pub mod events;
 pub mod format;
+mod local_time;
 pub mod net;
 pub mod paths;
 mod rfc3339;

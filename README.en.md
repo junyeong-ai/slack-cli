@@ -487,6 +487,7 @@ At least one of `text` / `markdown_text` / `blocks` / `attachments` must be prov
 - `--expand <fields>` — Extra fields beyond the lean default. A name outside the list exits with code `2`
   - Computed: `date`, `user_name`
   - Response: `blocks`, `attachments`, `reactions`, `edited`, `parent_user_id`, `reply_users`, `reply_users_count`, `latest_reply`, `channel`, `permalink`
+  - `date` is the time `ts` names in the system time zone: `2026-12-02 09:08:41` in text and `2026-12-02T09:08:41+09:00`, with its offset, under `--json`. It is the zone a `YYYY-MM-DD` argument is read in
 
 The lean `messages_fields` default is `ts`, `user`, `bot_id`, `username`, `text`, `thread_ts`, `reply_count`, `subtype`, `files`, `metadata`. `files` carries only `{id, name, title, mimetype, size, mode, permalink}` per shared file, and a message that only shares a file has empty `text`. The default output is intentionally compact so AI agents pay no extra context tax; rich fields are opt-in via `--expand`.
 

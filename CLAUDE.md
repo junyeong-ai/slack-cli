@@ -14,8 +14,9 @@ src/
 ├── format.rs     Output formatting (table / JSON)
 ├── lib.rs        Library re-exports
 ├── net.rs        TLS trust and proxy route shared by every HTTPS and WSS connection
+├── local_time.rs How an instant reads to a person: the system time zone's wall clock
 ├── paths.rs      Platform config/cache directories (XDG on Unix, Known Folders on Windows)
-├── rfc3339.rs    The text form of every timestamp the CLI writes
+├── rfc3339.rs    The text form of every timestamp the CLI stores or reports as data
 ├── auth/        See src/auth/CLAUDE.md
 ├── slack/       See src/slack/CLAUDE.md
 ├── cache/       See src/cache/CLAUDE.md
@@ -77,5 +78,6 @@ bypass the ruleset, which is how release commits reach `main` directly.
 - **The event daemon reuses the library and owns nothing else.** `events/` builds on `slack/`, `auth/` and `config`; outside it, only the CLI (`main.rs`, `commands/events.rs`) and `format.rs`, which prints its types, use it. Its state lives outside `cache_dir` because the cache rebuilds itself on a schema change and Socket Mode never replays what it dropped.
 - **Command output returns its errors.** Write stdout through `outln!` or `format::print_json`, which report a closed reader as `OutputError::Closed` and `main` ends quietly on it; `println!` panics instead, and `clippy::print_stdout` rejects it. Diagnostics go through `errln!`, which drops a failed stderr write so the command keeps its exit status; `clippy::print_stderr` rejects `eprintln!`. Prompts go to stderr too. The event daemon's stdout sink keeps its own writer (`events/sink.rs`).
 - **Every connection shares one TLS trust and one proxy route.** HTTPS clients come from `net::http_client_builder` and WebSockets from `net::connect_websocket`, so a root the operating system trusts applies everywhere, a system with none falls back to the bundled Mozilla roots in one place, and a WebSocket tunnels through the proxy `reqwest` would choose for the same host. `clippy.toml` rejects the other `reqwest` constructors and `tokio-tungstenite` connect functions; it cannot name `Client::default()`, which review has to catch.
+- **A person reads local time; data carries its offset.** Text output shows every instant through `local_time`, in the zone a `YYYY-MM-DD` argument is read in. JSON and stored files keep `rfc3339`'s UTC form, except a message's computed `date`, which is the local reading with its offset. `clippy.toml` rejects `jiff::Timestamp::strftime`, which formats in UTC without saying so.
 - **Filesystem locations come from `paths.rs`.** `AppPaths` resolves the config root once per invocation and hands out `config.toml`, `auth.json` and the cache directory. No module reads `HOME` or `XDG_CONFIG_HOME` itself.
 - **Database work leaves the async runtime.** Use `SqliteCache::execute`, `EventState::execute` or `EventRuntime::execute` for synchronous database operations from async code. Keep pool connections and transactions inside the blocking operation; never carry them across an await. Event preparation and commit remain separate from asynchronous sink delivery.

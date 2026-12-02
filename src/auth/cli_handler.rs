@@ -9,9 +9,9 @@ use url::Url;
 use crate::cli::AuthAction;
 use crate::config::{AuthConfig, Config};
 use crate::format::print_json;
-use crate::rfc3339;
 use crate::slack::{SlackClient, scopes};
 use crate::{errln, outln};
+use crate::{local_time, rfc3339};
 
 use super::Authenticator;
 use super::app_credential;
@@ -391,7 +391,7 @@ fn describe(credential: &Credential) -> String {
             };
             format!(
                 "{masked} (expires {}, {renewal})",
-                expiry.strftime("%Y-%m-%dT%H:%M:%SZ")
+                local_time::datetime(expiry)
             )
         }
         None => format!("{masked} (does not expire)"),

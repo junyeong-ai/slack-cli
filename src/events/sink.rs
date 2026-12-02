@@ -9,6 +9,7 @@ use tokio::io::AsyncWriteExt;
 
 use super::envelope::Event;
 use crate::config::{SinkConfig, SinkKind};
+use crate::local_time;
 
 /// How the stdout sink renders an event. The `--json` flag decides, the same
 /// way it decides every other command's output.
@@ -219,7 +220,7 @@ fn summarize(event: &Event) -> String {
     }
     format!(
         "{} [{}] {} {} {}{}",
-        event.received_at.strftime("%H:%M:%S"),
+        local_time::zoned(event.received_at).strftime("%H:%M:%S"),
         event.matched.join(","),
         event.channel.as_deref().unwrap_or("-"),
         event

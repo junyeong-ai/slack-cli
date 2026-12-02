@@ -1,7 +1,9 @@
-//! The text form of every timestamp the CLI writes: RFC 3339 in UTC, with the
-//! fraction of a second in groups of three digits and omitted when zero.
-//! `auth.json`, the event log and JSON output carry it, and a cache namespace
-//! hashes it, so one instant is always written as the same text.
+//! The text form of every timestamp the CLI stores or reports as data: RFC
+//! 3339 in UTC, with the fraction of a second in groups of three digits and
+//! omitted when zero. `auth.json`, the event log and JSON output carry it, and
+//! a cache namespace hashes it, so one instant is always written as the same
+//! text. What a person reads comes from `local_time` instead, and so does a
+//! message's computed `date`.
 
 use jiff::Timestamp;
 use serde::{Deserialize, Deserializer, Serializer};

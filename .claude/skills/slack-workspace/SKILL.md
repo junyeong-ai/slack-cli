@@ -225,6 +225,8 @@ A name outside this table exits `2` and lists the valid names.
 | channels | `topic` `purpose` `created` `creator` `is_member` `is_archived` `is_private` `user` (DM peer's user id) |
 | messages / thread | computed: `date` `user_name` · response: `blocks` `attachments` `reactions` `edited` `parent_user_id` `reply_users` `reply_users_count` `latest_reply` `channel` `permalink` |
 
+`date` is the user's local time for `ts`, with its offset under `--json` (`2026-12-02T09:08:41+09:00`): the zone a `YYYY-MM-DD` argument is read in. Sort and compare by `ts`.
+
 ## `search`
 
 Slack's Real-time Search, paged up to `--limit` (1–100, default 10). `--channel <channel>` keeps every result inside that conversation. Deleted users and archived channels are left out unless `--include-deleted-users` or `--include-archived` is given; `--include-bots` admits bot posts, though some integration posts arrive without it, marked `is_author_bot`. `--modifiers "has:pin from:@alice"` passes Slack search modifiers, and `--sort timestamp` orders by time instead of relevance. `slack-cli search --help` lists the remaining filters.
