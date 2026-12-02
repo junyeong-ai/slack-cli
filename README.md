@@ -62,7 +62,7 @@ slack-cli unschedule "#general" Q1298393284             # 예약 취소
 slack-cli permalink "#general" 1234.5678                # permalink URL 조회
 slack-cli upload "#general" ./report.pdf --comment "주간 보고"  # 파일 업로드 (--thread, --title, --alt-text)
 slack-cli messages "#general" --limit 15                # 조회 (lean 기본 필드)
-slack-cli messages "#general" --expand blocks,reactions # 필드 확장
+slack-cli messages "#general" --expand reactions --json # 필드 확장 (JSON)
 slack-cli messages "#general" --oldest 2025-01-01 --latest 2025-01-31
 slack-cli messages "#general" --exclude-bots            # 봇 메시지 제외
 slack-cli messages "#general" --cursor <next_cursor>    # 다음 페이지 (JSON 출력의 next_cursor)
@@ -104,7 +104,7 @@ slack-cli channels "dev"                        # 채널 검색
 slack-cli channels --id C123,C456               # ID로 조회
 slack-cli channels "dev" --expand topic,purpose # 추가 필드 포함
 slack-cli members "#dev-team"                   # 멤버 목록
-slack-cli emoji --query "party"                 # 이모지 검색
+slack-cli emoji --query "party"                 # 커스텀 이모지 검색
 ```
 
 ### 인증 & 캐시 & 설정
@@ -135,7 +135,7 @@ curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/
 
 설치·제거 스크립트에는 Bash와 core `Fcntl`을 포함한 Perl이 필요합니다. 사전 빌드 다운로드에는 curl, tar, SHA-256 도구(`sha256sum` 또는 `shasum`)도 필요합니다. 같은 사용자의 설치·제거 실행은 같은 커널 잠금으로 직렬화합니다.
 
-`install.sh`는 GitHub Release의 사전 빌드 바이너리를 내려받아 SHA-256 체크섬을 검증하고, `cosign`이 설치돼 있으면 sigstore 서명까지 검증한 뒤 `~/.local/bin/slack-cli`에 설치합니다. Linux에서는 glibc/musl을 자동 감지합니다. 같은 실행 안에서 Claude Code 스킬도 `~/.claude/skills/slack-workspace`에 설치할 수 있으므로 저장소를 clone할 필요가 없습니다. 스킬은 설치한 바이너리와 같은 버전의 태그에서 가져오며, 소스 빌드에서는 같은 버전의 로컬 스킬을 사용합니다. 일치하는 스킬이 없으면 기존 설치본을 유지합니다. 교체 전에는 사용자 추가 파일을 포함한 기존 스킬 폴더 전체를 `~/.claude/skills` 바깥에 보관하고 경로를 알려줍니다. 백업에 실패하면 기존 스킬을 유지합니다. `SKILL.md`가 없거나 기존 경로가 파일·깨진 심볼릭 링크여도 교체 전에 보존합니다.
+`install.sh`는 GitHub Release의 사전 빌드 바이너리를 내려받아 SHA-256 체크섬을 검증하고, `cosign`이 설치돼 있으면 sigstore 서명까지 검증한 뒤 `~/.local/bin/slack-cli`에 설치합니다. Linux에서는 glibc/musl을 자동 감지합니다. 같은 실행 안에서 Claude Code 스킬도 `~/.claude/skills/slack-workspace`에 설치할 수 있으므로 저장소를 clone할 필요가 없습니다. 스킬은 설치한 바이너리와 같은 버전의 태그에서 가져오며, 소스 빌드에서는 같은 버전의 로컬 스킬을 사용합니다. 일치하는 스킬이 없으면 기존 설치본을 유지합니다. 설치된 스킬이 더 새 버전이면 되돌릴지 묻고, 터미널이 없는 실행(`curl | bash`)에서는 기존 스킬을 유지합니다. 교체 전에는 사용자 추가 파일을 포함한 기존 스킬 폴더 전체를 `~/.claude/skills` 바깥에 보관하고 경로를 알려줍니다. 백업에 실패하면 기존 스킬을 유지합니다. `SKILL.md`가 없거나 기존 경로가 파일·깨진 심볼릭 링크여도 교체 전에 보존합니다.
 
 ```bash
 # 특정 릴리스 설치
@@ -147,9 +147,11 @@ curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/
 # 제거 (비대화형 기본값은 바이너리만 제거하고 스킬/설정은 보존)
 curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/uninstall.sh | bash
 
-# 스킬과 설정까지 제거
+# 스킬과 설정 디렉터리까지 제거 (모든 로그인, 캐시, 읽지 않은 이벤트 포함)
 curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/uninstall.sh | bash -s -- --yes
 ```
+
+`uninstall.sh`는 `--remove-skill`·`--keep-skill`, `--backup-skill`·`--no-backup-skill`, `--remove-config`·`--keep-config`로 항목마다 정하고, `-y`/`--yes`는 묻지 않고 모두 제거합니다. 설정 디렉터리를 지우면 `auth.json`의 모든 프로필, 캐시, 이벤트 저장소가 함께 사라지며, 읽지 않은 이벤트는 Slack에서 다시 받을 수 없습니다. 같은 실행에서 만든 스킬 백업도 설정 디렉터리 안에 있으므로 함께 지워집니다.
 
 ### Cargo (Git)
 ```bash
@@ -255,7 +257,7 @@ slack-cli auth logout                    # 활성 프로필 제거
 slack-cli auth logout --all              # 모든 프로필 제거
 ```
 
-`--profile NAME`은 글로벌 플래그로 어느 위치에도 둘 수 있습니다.
+`--profile NAME`은 글로벌 플래그로 어느 위치에도 둘 수 있습니다. 로그인은 이 이름으로 프로필을 저장하고, 생략하면 워크스페이스 이름을 소문자와 `-`로 바꾼 이름(`Acme Inc.` → `acme-inc`)을 씁니다. 그 이름의 프로필이 다른 워크스페이스에 이미 있으면 거부합니다.
 
 `SLACK_USER_TOKEN`과 `SLACK_BOT_TOKEN`은 `--profile`보다 우선합니다. 저장된 프로필을 사용하려면 두 환경 변수를 해제하세요. `SLACK_APP_TOKEN`은 독립적으로 적용됩니다.
 
@@ -324,7 +326,7 @@ app_distribution = "marketplace_or_internal"
 timeout_seconds = 30
 
 [retry]
-max_attempts = 3               # 429 재시도 횟수 (Retry-After 우선)
+max_attempts = 3               # 429 응답에서 첫 요청을 포함한 최대 시도 횟수 (Retry-After 우선)
 initial_delay_ms = 1000        # Retry-After 헤더가 없을 때의 최초 백오프
 max_delay_ms = 60000
 exponential_base = 2.0
@@ -348,6 +350,7 @@ type = "stdout"                # stdout | exec | http
                                # exec/http는 push, `events pull`은 pull입니다.
                                # 둘 다 쓰면 같은 이벤트가 두 번 전달됩니다.
 # command = ["my-agent"]       # exec: 실행할 프로그램과 인자. 이벤트 JSON은 stdin으로 전달
+                               # 이벤트마다 한 번 실행하고 stdout/stderr는 버리며, 0이 아닌 종료 코드는 실패로 셈
 # url = "http://127.0.0.1:8080/slack"  # http: 이벤트 JSON을 POST할 주소
 # timeout_seconds = 30         # 전달 한 번의 제한 시간 (전달은 직렬)
 
@@ -378,11 +381,12 @@ subscribe_emoji = "eyes"       # 내가 :eyes: 를 찍은 스레드의 답글을
 |---|---|
 | `SLACK_USER_TOKEN` | 저장된 프로필을 무시하고 이 토큰을 직접 사용 (CI/headless) |
 | `SLACK_BOT_TOKEN` | 위와 동일, bot 토큰 |
-| `SLACK_APP_TOKEN` | Socket Mode 연결에 쓸 현재 유효한 app-level 액세스 토큰 (`xapp-` 또는 `xoxe.xapp-`). 필요한 갱신은 외부에서 관리합니다. 저장된 user/bot 토큰을 대체하지 않습니다. `SLACK_USER_TOKEN`으로 실행하면 이벤트는 프로필이 아니라 `env` 네임스페이스에 저장됩니다 |
+| `SLACK_APP_TOKEN` | Socket Mode 연결에 쓸 현재 유효한 app-level 액세스 토큰 (`xapp-` 또는 `xoxe.xapp-`). 필요한 갱신은 외부에서 관리합니다. 저장된 user/bot 토큰을 대체하지 않습니다. `SLACK_USER_TOKEN`이나 `SLACK_BOT_TOKEN`으로 실행하면 이벤트는 프로필이 아니라 `env` 네임스페이스에 저장됩니다 |
 | `SLACK_PROFILE` | 활성 프로필 1회 override (= 글로벌 `--profile`) |
 | `SLACK_CLI_CLIENT_ID` | 브라우저 로그인 시 client_id (= `--client-id`, `config.toml [auth]`보다 우선) |
 | `RUST_LOG` | 로그 필터 (예: `debug`, `slack_cli::cache=debug`). 설정 시 `--verbose`보다 우선 |
 | `NO_COLOR` | 비어 있지 않으면 로그에 색을 쓰지 않음. 색은 stderr가 터미널일 때만 쓰입니다 |
+| `EDITOR` | `config edit`이 여는 편집기 (없으면 macOS `open`, Windows `notepad`, 그 밖에는 `vi`) |
 | `SSL_CERT_FILE`, `SSL_CERT_DIR` | (Linux) 시스템 대신 신뢰할 CA 인증서 파일과 디렉터리. 인증서를 하나도 읽지 못하면 경고를 남기고 내장 Mozilla 루트 인증서를 신뢰 |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY` | 모든 연결이 거치는 프록시와 그 예외 호스트 (curl과 같은 규칙). Socket Mode는 `http://` 프록시로만 터널을 열고, 다른 종류는 우회하지 않고 오류로 거절 |
 
@@ -423,7 +427,7 @@ Slack, OAuth, 릴리스 다운로드, Socket Mode를 포함한 모든 연결은 
 | `react <ch> <ts> <emoji>` | 리액션 추가 |
 | `unreact <ch> <ts> <emoji>` | 리액션 제거 |
 | `reactions <ch> <ts>` | 리액션 조회 |
-| `emoji` | 이모지 목록 |
+| `emoji` | 커스텀 이모지 목록 (`--query`는 이름의 일부와 대소문자 무시로 일치) |
 | `pin <ch> <ts>` | 핀 추가 |
 | `unpin <ch> <ts>` | 핀 제거 |
 | `pins <ch>` | 핀 목록 |
@@ -434,8 +438,8 @@ Slack, OAuth, 릴리스 다운로드, Socket Mode를 포함한 모든 연결은 
 | `daemon run` | Socket Mode 데몬을 포그라운드로 실행 |
 | `daemon status` | 데몬이 실행 중인지(락으로 판단), 마지막 하트비트와 카운터 |
 | `daemon stop` | 현재 프로필의 데몬에 정상 종료 요청 |
-| `events pull [--consumer --limit --ack --follow]` | 아직 ack하지 않은 이벤트 읽기 (`--limit` 기본 50) |
-| `events ack --through <seq>` | 소비자 위치 전진 |
+| `events pull [--consumer --limit --ack --follow]` | 아직 ack하지 않은 이벤트 읽기 (`--consumer` 기본 `default`, `--limit` 기본 50) |
+| `events ack --through <seq>` | 소비자 위치 전진 (`--consumer` 기본 `default`) |
 | `events stats` | 이벤트 로그 크기·보존·소비자 지연 |
 | `events prune` | 보존 정책 즉시 적용 |
 | `events path` | 데몬 파일 위치 |
@@ -445,15 +449,16 @@ Slack, OAuth, 릴리스 다운로드, Socket Mode를 포함한 모든 연결은 
 | `self update --check` | 업데이트 유무만 확인 (교체하지 않음) |
 
 ### 공통 옵션
-- `--json` — JSON 출력
+- `-j`, `--json` — JSON 출력
 - `--profile <name>` — 1회 호출에 사용할 프로필 (env: `SLACK_PROFILE`)
-- `--config <path>` — config.toml 경로 override. 지정한 파일이 없으면 기본값으로 넘어가지 않고 오류입니다
+- `-c`, `--config <path>` — config.toml 경로 override. 지정한 파일이 없으면 기본값으로 넘어가지 않고 오류입니다
 - `--data-dir <path>` — 프로필별 캐시를 담는 루트 디렉터리 지정. 현재 데이터베이스 경로는 `cache path`로 확인
-- `--verbose` — debug 로그 활성
+- `-v`, `--verbose` — debug 로그 활성
 
 ### users/channels 옵션
 - `--limit <N>` — 결과 제한 (기본: `10`)
 - `--id <ids>` — ID로 조회 (쉼표 구분)
+- 검색어로 찾으면 봇 사용자와 보관된 채널은 결과에서 빠집니다. 정확한 ID를 검색어나 `--id`로 주면 포함됩니다
 - `--expand <fields>` — 기본 필드 외 추가로 노출할 필드. 목록에 없는 이름은 종료 코드 `2`로 거부
   - users: `display_name`, `status`, `status_emoji`, `avatar`, `title`, `timezone`, `is_admin`, `is_bot`, `deleted`
   - channels: `topic`, `purpose`, `created`, `creator`, `is_member`, `is_archived`, `is_private`, `user` (DM 의 상대 user id)
@@ -469,12 +474,12 @@ Slack, OAuth, 릴리스 다운로드, Socket Mode를 포함한 모든 연결은 
 `text`/`markdown_text`/`blocks`/`attachments` 중 최소 하나는 반드시 제공해야 합니다. 같은 호출에서 `-` (stdin) 은 최대 한 플래그에만 사용 가능합니다.
 
 ### messages/thread 옵션
-- `--limit <N>` — 결과 제한 (기본: `15`). `app_distribution = "commercial_external"`에서는 Slack 제한에 맞춰 호출당 최대 15건이고, 한 프로세스 안의 호출은 분당 1회로 제한됩니다
+- `--limit <N>` — 결과 제한 (기본: `15`). `app_distribution = "commercial_external"`에서는 Slack 제한에 맞춰 호출당 최대 15건이고, 한 프로세스 안의 호출은 분당 1회로 제한됩니다. 한 번에 받는 최대 건수는 `messages` 999, `thread` 1000이며, 나머지는 `next_cursor`로 이어서 읽습니다
 - `--cursor <cursor>` — 이전 응답의 `next_cursor` 로 다음 페이지 조회
 - `--oldest <date>` — (messages 전용) 시작 시간 (Unix timestamp 또는 YYYY-MM-DD)
 - `--latest <date>` — (messages 전용) 종료 시간 (Unix timestamp 또는 YYYY-MM-DD)
 - `--exclude-bots` — 봇 메시지 제외 (messages·thread 공통)
-- `--expand <fields>` — 기본 필드에 추가로 노출할 필드. 목록에 없는 이름은 종료 코드 `2`로 거부
+- `--expand <fields>` — 기본 필드에 추가로 노출할 필드. 목록에 없는 이름은 종료 코드 `2`로 거부. 텍스트 출력에는 `date`와 `user_name`만 반영되고, 나머지 필드는 `--json`에 나타남
   - 계산 필드: `date`, `user_name`
   - 응답 필드: `blocks`, `attachments`, `reactions`, `edited`, `parent_user_id`, `reply_users`, `reply_users_count`, `latest_reply`, `channel`, `permalink`
   - `date`는 `ts`가 가리키는 시각을 시스템 시간대로 나타냅니다. 텍스트 출력은 `2026-12-02 09:08:41`, `--json`은 오프셋을 포함한 `2026-12-02T09:08:41+09:00`이며, `YYYY-MM-DD` 인자를 해석하는 시간대와 같습니다
@@ -501,8 +506,8 @@ Slack, OAuth, 릴리스 다운로드, Socket Mode를 포함한 모든 연결은 
 - `--before <date>` — 이 시점 이전 결과만 (Unix ts 또는 YYYY-MM-DD)
 - `--after <date>` — 이 시점 이후 결과만
 - `--channel-types <types>` — 검색할 대화 타입 (기본: `public_channel,private_channel,mpim,im`)
-- `--content-types <types>` — 검색 대상 (기본: `messages`)
-- `--include-context` — 검색 결과 주변 맥락 포함
+- `--content-types <types>` — 검색 대상: `messages`, `files`, `channels`, `users` (기본: `messages`)
+- `--include-context` — 검색 결과 주변 맥락 포함 (`--json`에서 메시지마다 `context_messages`)
 - `--include-blocks` — `--json`에서 모든 메시지에 Block Kit `blocks`를 남김 (기본은 `content`가 빈 메시지에만)
 - `--include-bots` — 봇 메시지 포함
 - `--include-deleted-users` — 삭제된 사용자 포함
@@ -510,8 +515,8 @@ Slack, OAuth, 릴리스 다운로드, Socket Mode를 포함한 모든 연결은 
 - `--modifiers <expr>` — 검색 수식어 (예: `"has:pin from:@alice"`)
 - `--no-semantic` — 키워드 일치만 사용 (시맨틱 검색 비활성)
 - `--capabilities` — 질의 대신 워크스페이스의 시맨틱 검색 가용 여부 출력
-- `--sort <score|timestamp>` — 정렬 기준
-- `--sort-dir <asc|desc>` — 정렬 방향
+- `--sort <score|timestamp>` — 정렬 기준 (기본: `score`)
+- `--sort-dir <asc|desc>` — 정렬 방향 (기본: `desc`)
 
 ---
 
@@ -582,6 +587,8 @@ stdout 싱크가 시간 초과되거나 쓰기에 실패하면 해당 프로세�
 - `from_users` — 특정 작성자
 - `channels` — 대화 ID 허용 목록 (이름이 아니라 ID — `slack-cli channels <name>`으로 확인)
 - `subscribe_emoji` — **내가** 그 이모지를 찍은 메시지의 스레드를 구독하고, 이후 답글이 매칭됩니다. 이모지를 떼면 구독이 해제됩니다. 이모지가 곧 구독 버튼입니다.
+
+`channels`를 먼저 적용하고, 나머지 조건은 하나만 맞아도 매칭됩니다. `on`을 생략하면 `["message"]`입니다. 규칙을 정의하지 않으면 `mentions_me` 규칙 `mention`이, 싱크를 정의하지 않으면 `stdout` 싱크가 적용됩니다.
 
 `include_own_messages = false`는 인증된 사람과 봇의 메시지를 모두 제외하며, 다른 봇 메시지는 규칙에 따라 처리합니다. 멘션과 구독 리액션은 기본 사용자 기준으로 판정합니다. 기본값은 `false`입니다 — 자기 메시지에 반응하는 비서는 루프가 됩니다.
 

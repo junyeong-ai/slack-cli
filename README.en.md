@@ -62,7 +62,7 @@ slack-cli unschedule "#general" Q1298393284             # Cancel a scheduled mes
 slack-cli permalink "#general" 1234.5678                # Fetch permalink URL
 slack-cli upload "#general" ./report.pdf --comment "Weekly report"  # Upload a file (--thread, --title, --alt-text)
 slack-cli messages "#general" --limit 15                # List (lean default fields)
-slack-cli messages "#general" --expand blocks,reactions # Expand fields
+slack-cli messages "#general" --expand reactions --json # Expand fields (JSON)
 slack-cli messages "#general" --oldest 2025-01-01 --latest 2025-01-31
 slack-cli messages "#general" --exclude-bots            # Exclude bot messages
 slack-cli messages "#general" --cursor <next_cursor>    # Next page (next_cursor from JSON output)
@@ -104,7 +104,7 @@ slack-cli channels "dev"                          # Search channels
 slack-cli channels --id C123,C456                 # Lookup by IDs
 slack-cli channels "dev" --expand topic,purpose   # Include extra fields
 slack-cli members "#dev-team"                     # List members
-slack-cli emoji --query "party"                   # Search emoji
+slack-cli emoji --query "party"                   # Search custom emoji
 ```
 
 ### Auth, Cache & Config
@@ -135,7 +135,7 @@ curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/
 
 The installation and removal scripts require Bash and Perl with core `Fcntl`. Prebuilt downloads also need curl, tar and a SHA-256 tool (`sha256sum` or `shasum`). Installation and removal for the same user are serialized by the same kernel lock.
 
-`install.sh` downloads the prebuilt GitHub Release binary, verifies its SHA-256 checksum (plus the sigstore signature when `cosign` is installed), and installs it to `~/.local/bin/slack-cli`. On Linux it auto-detects glibc vs musl. The same run can install the Claude Code skill into `~/.claude/skills/slack-workspace`, so no repository checkout is required. The skill comes from the installed binary's release tag, or the matching checkout when building from source. If no matching skill is available, the existing installation is kept. Before replacement, the entire previous skill directory is preserved outside `~/.claude/skills`, including user-added files, and its path is printed. A failed backup leaves the existing skill unchanged. Existing paths are preserved even when `SKILL.md` is missing or the path is a file or broken symlink.
+`install.sh` downloads the prebuilt GitHub Release binary, verifies its SHA-256 checksum (plus the sigstore signature when `cosign` is installed), and installs it to `~/.local/bin/slack-cli`. On Linux it auto-detects glibc vs musl. The same run can install the Claude Code skill into `~/.claude/skills/slack-workspace`, so no repository checkout is required. The skill comes from the installed binary's release tag, or the matching checkout when building from source. If no matching skill is available, the existing installation is kept. When the installed skill is newer, the installer asks before downgrading it, and a run without a terminal (`curl | bash`) keeps it. Before replacement, the entire previous skill directory is preserved outside `~/.claude/skills`, including user-added files, and its path is printed. A failed backup leaves the existing skill unchanged. Existing paths are preserved even when `SKILL.md` is missing or the path is a file or broken symlink.
 
 ```bash
 # Install a specific release
@@ -147,9 +147,11 @@ curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/
 # Uninstall (noninteractive default removes only the binary and keeps skill/config)
 curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/uninstall.sh | bash
 
-# Remove the skill and configuration too
+# Remove the skill and the config directory too (every login, the cache and unread events)
 curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/uninstall.sh | bash -s -- --yes
 ```
+
+`uninstall.sh` decides each part with `--remove-skill`/`--keep-skill`, `--backup-skill`/`--no-backup-skill` and `--remove-config`/`--keep-config`; `-y`/`--yes` removes everything without asking. Removing the config directory deletes every profile in `auth.json`, the cache and the event store, and unread events cannot be fetched from Slack again. A skill backup made by the same run lives in that directory and goes with it.
 
 ### Cargo (Git)
 ```bash
@@ -255,7 +257,7 @@ slack-cli auth logout                    # Remove active
 slack-cli auth logout --all              # Remove every profile
 ```
 
-`--profile NAME` is a global flag — position-independent.
+`--profile NAME` is a global flag — position-independent. A login saves its profile under that name, or by default under the workspace name lowercased with `-` between words (`Acme Inc.` → `acme-inc`), and refuses a name another workspace's profile already holds.
 
 `SLACK_USER_TOKEN` and `SLACK_BOT_TOKEN` take precedence even with `--profile`. Unset both to use a stored profile. `SLACK_APP_TOKEN` applies independently.
 
@@ -335,7 +337,7 @@ app_distribution = "marketplace_or_internal"
 timeout_seconds = 30
 
 [retry]
-max_attempts = 3               # 429 retries (Retry-After takes precedence)
+max_attempts = 3               # attempts on 429, the first request included (Retry-After takes precedence)
 initial_delay_ms = 1000        # first backoff when no Retry-After header
 max_delay_ms = 60000
 exponential_base = 2.0
@@ -359,6 +361,7 @@ type = "stdout"                # stdout | exec | http
                                # exec/http push; `events pull` pulls.
                                # Using both delivers every event twice.
 # command = ["my-agent"]       # exec: program and arguments; the event JSON arrives on stdin
+                               # one process per event; stdout/stderr are discarded, a non-zero exit counts as a failure
 # url = "http://127.0.0.1:8080/slack"  # http: where to POST the event JSON
 # timeout_seconds = 30         # one delivery's time limit (delivery is serial)
 
@@ -388,11 +391,12 @@ A command that needs an excluded scope is refused by Slack, and the CLI names th
 |---|---|
 | `SLACK_USER_TOKEN` | Bypass stored profiles and use this token directly (CI / headless) |
 | `SLACK_BOT_TOKEN` | Same, bot token |
-| `SLACK_APP_TOKEN` | Current app-level access token (`xapp-` or `xoxe.xapp-`) for Socket Mode; renewed externally when needed. It never displaces a stored user or bot token. Running on `SLACK_USER_TOKEN` stores events under an `env` namespace rather than a profile's |
+| `SLACK_APP_TOKEN` | Current app-level access token (`xapp-` or `xoxe.xapp-`) for Socket Mode; renewed externally when needed. It never displaces a stored user or bot token. Running on `SLACK_USER_TOKEN` or `SLACK_BOT_TOKEN` stores events under an `env` namespace rather than a profile's |
 | `SLACK_PROFILE` | One-shot active profile override (same as global `--profile`) |
 | `SLACK_CLI_CLIENT_ID` | client_id for the browser logins (same as `--client-id`; outranks `config.toml [auth]`) |
 | `RUST_LOG` | Log filter (e.g. `debug`, `slack_cli::cache=debug`). Takes precedence over `--verbose` when set |
 | `NO_COLOR` | When non-empty, logs carry no color. Color is used only when stderr is a terminal |
+| `EDITOR` | Editor `config edit` opens (otherwise `open` on macOS, `notepad` on Windows, `vi` elsewhere) |
 | `SSL_CERT_FILE`, `SSL_CERT_DIR` | (Linux) CA certificate file and directories to trust instead of the system's; if no certificate can be read from them, the bundled Mozilla roots are trusted with a warning |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY` | Proxy for every connection and the hosts exempt from it, read as curl reads them. Socket Mode tunnels only through an `http://` proxy and refuses any other kind rather than bypassing it |
 
@@ -433,7 +437,7 @@ Every connection, including Slack, OAuth, release downloads and Socket Mode, tru
 | `react <ch> <ts> <emoji>` | Add reaction |
 | `unreact <ch> <ts> <emoji>` | Remove reaction |
 | `reactions <ch> <ts>` | List reactions |
-| `emoji` | List emoji |
+| `emoji` | List custom emoji (`--query` matches part of a name, ignoring case) |
 | `pin <ch> <ts>` | Pin message |
 | `unpin <ch> <ts>` | Unpin message |
 | `pins <ch>` | List pins |
@@ -444,8 +448,8 @@ Every connection, including Slack, OAuth, release downloads and Socket Mode, tru
 | `daemon run` | Run the Socket Mode daemon in the foreground |
 | `daemon status` | Whether a daemon is running (decided by its lock), its last heartbeat and counters |
 | `daemon stop` | Request graceful shutdown of the current profile's daemon |
-| `events pull [--consumer --limit --ack --follow]` | Read events a consumer has not acknowledged (`--limit` default 50) |
-| `events ack --through <seq>` | Move a consumer's position forward |
+| `events pull [--consumer --limit --ack --follow]` | Read events a consumer has not acknowledged (`--consumer` default `default`, `--limit` default 50) |
+| `events ack --through <seq>` | Move a consumer's position forward (`--consumer` default `default`) |
 | `events stats` | Event log size, age and consumer backlogs |
 | `events prune` | Apply the retention policy now |
 | `events path` | Where the daemon keeps its files |
@@ -455,15 +459,16 @@ Every connection, including Slack, OAuth, release downloads and Socket Mode, tru
 | `self update --check` | Report whether an update exists, changing nothing |
 
 ### Common Options
-- `--json` — JSON output
+- `-j`, `--json` — JSON output
 - `--profile <name>` — Use a specific profile for this invocation (env: `SLACK_PROFILE`)
-- `--config <path>` — Override the config.toml path. A named file that is absent is an error, not a fall back to defaults
+- `-c`, `--config <path>` — Override the config.toml path. A named file that is absent is an error, not a fall back to defaults
 - `--data-dir <path>` — Root directory containing authorization-specific caches. Use `cache path` for the selected database path
-- `--verbose` — Enable debug logs
+- `-v`, `--verbose` — Enable debug logs
 
 ### users/channels Options
 - `--limit <N>` — Limit results (default: `10`)
 - `--id <ids>` — Lookup by IDs (comma-separated)
+- A query leaves out bot users and archived channels; an exact ID, as the query or through `--id`, returns them
 - `--expand <fields>` — Extra fields beyond the defaults. A name outside the list exits with code `2`
   - users: `display_name`, `status`, `status_emoji`, `avatar`, `title`, `timezone`, `is_admin`, `is_bot`, `deleted`
   - channels: `topic`, `purpose`, `created`, `creator`, `is_member`, `is_archived`, `is_private`, `user` (the DM peer's user id)
@@ -479,12 +484,12 @@ Every connection, including Slack, OAuth, release downloads and Socket Mode, tru
 At least one of `text` / `markdown_text` / `blocks` / `attachments` must be provided. Only one flag per invocation may read from stdin (`-`).
 
 ### messages/thread Options
-- `--limit <N>` — Limit results (default: `15`). Under `app_distribution = "commercial_external"` Slack's limit caps each call at 15, and calls within one process run at most once a minute
+- `--limit <N>` — Limit results (default: `15`). Under `app_distribution = "commercial_external"` Slack's limit caps each call at 15, and calls within one process run at most once a minute. One call returns at most 999 messages for `messages` and 1000 for `thread`; read the rest through `next_cursor`
 - `--cursor <cursor>` — Fetch the next page using `next_cursor` from the previous response
 - `--oldest <date>` — (messages only) Start time (Unix timestamp or YYYY-MM-DD)
 - `--latest <date>` — (messages only) End time (Unix timestamp or YYYY-MM-DD)
 - `--exclude-bots` — Exclude bot messages (messages and thread)
-- `--expand <fields>` — Extra fields beyond the lean default. A name outside the list exits with code `2`
+- `--expand <fields>` — Extra fields beyond the lean default. A name outside the list exits with code `2`. Text output reflects only `date` and `user_name`; the other fields appear under `--json`
   - Computed: `date`, `user_name`
   - Response: `blocks`, `attachments`, `reactions`, `edited`, `parent_user_id`, `reply_users`, `reply_users_count`, `latest_reply`, `channel`, `permalink`
   - `date` is the time `ts` names in the system time zone: `2026-12-02 09:08:41` in text and `2026-12-02T09:08:41+09:00`, with its offset, under `--json`. It is the zone a `YYYY-MM-DD` argument is read in
@@ -511,8 +516,8 @@ In `--json` mode every stderr line is a JSON object too: log records carry `leve
 - `--before <date>` — Only results before this time (Unix ts or YYYY-MM-DD)
 - `--after <date>` — Only results after this time
 - `--channel-types <types>` — Conversation types to search (default: `public_channel,private_channel,mpim,im`)
-- `--content-types <types>` — Content types to search (default: `messages`)
-- `--include-context` — Include surrounding context messages
+- `--content-types <types>` — Content types to search: `messages`, `files`, `channels`, `users` (default: `messages`)
+- `--include-context` — Include surrounding context messages (`context_messages` on each message under `--json`)
 - `--include-blocks` — With `--json`, keep Block Kit `blocks` on every message (by default only on messages whose `content` is empty)
 - `--include-bots` — Include bot-authored messages
 - `--include-archived` — Include archived channels
@@ -520,8 +525,8 @@ In `--json` mode every stderr line is a JSON object too: log records carry `leve
 - `--modifiers <expr>` — Search modifiers, e.g. `"has:pin from:@alice"`
 - `--no-semantic` — Force keyword-only matching (skip the API's automatic semantic mode)
 - `--capabilities` — Report the workspace's semantic-search availability instead of running a query
-- `--sort <score|timestamp>` — Sort field
-- `--sort-dir <asc|desc>` — Sort direction
+- `--sort <score|timestamp>` — Sort field (default: `score`)
+- `--sort-dir <asc|desc>` — Sort direction (default: `desc`)
 
 ---
 
@@ -592,6 +597,8 @@ Rules are configuration, not code, and a wrong one is refused when the config lo
 - `from_users` — specific authors
 - `channels` — an allowlist of conversation IDs, not names (`slack-cli channels <name>` prints them)
 - `subscribe_emoji` — **your own** reaction subscribes that message's thread, and every later reply matches. Removing the reaction unsubscribes. The emoji is the subscribe button.
+
+`channels` applies first, and any one of the other conditions is enough to match. `on` defaults to `["message"]`. With no rules defined, a `mentions_me` rule named `mention` applies, and with no sinks defined, a `stdout` sink does.
 
 `include_own_messages = false` excludes messages from both authenticated human and bot actors, while other bots remain eligible. Mentions and subscription reactions use the primary user. It defaults to `false`: an assistant that answers its own messages is a loop.
 

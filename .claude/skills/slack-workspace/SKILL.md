@@ -71,6 +71,7 @@ Inside `-t` text or Block Kit `text` objects, Markdown renders literally (e.g. `
 ```bash
 # Lookups (cache-backed; the first lookup fetches the directory). An empty result can
 # predate a new user or channel: run `slack-cli cache refresh users|channels` once and retry.
+# A query leaves out bot users and archived channels; an exact ID or `--id` returns them.
 slack-cli users    (<query> | --id U1,U2) [--expand FIELDS] [--limit N] --json
 slack-cli channels (<query> | --id C1,C2) [--expand FIELDS] [--limit N] --json
 slack-cli members  <channel>
@@ -203,9 +204,11 @@ slack-cli normalizes responses to simpler shapes than raw Slack API. Reach for t
 - `search --json` → `{messages, files, channels, users}` object. Each `.messages[]` uses `message_ts`, `content`, `channel_id`, `channel_name`, `author_user_id`, `author_name`, `permalink` — **not** the regular `ts`/`text`/`user` shape. `blocks` appears only on a message whose `content` is empty, an integration's post that carries its body in Block Kit alone.
 - `cache stats --json` → `{users: N, channels: N}`.
 - `search --capabilities --json` → `{is_ai_search_enabled}`. When false the workspace ranks by keyword whatever `--no-semantic` says.
-- `auth status --json` → `{profile, active, method, workspace, tokens: {user, bot, app}, …}`; each token is masked, and `null` when the profile does not hold that kind. `--verify` adds the live `auth.test` result under `verified`; a failure appears as `verified.error` and still exits `0`. It reports the stored profile, not environment-token overrides.
+- `auth status --json` → `{profile, active, method, workspace, tokens: {user, bot, app}, …}`; each token is masked, and `null` when the profile does not hold that kind. `--verify` adds the live `auth.test` result under `verified`; a failure appears as `verified.error` and still exits `0`. It reports the stored profile, not environment-token overrides, and is `{profiles: []}` when none is stored.
 - `auth profiles --json` → `{profiles: [{name, active, method, workspace, tokens}]}` where `tokens` lists which kinds are held.
 - `auth scopes --json` → `{user: [...], bot: [...], app: [...]}`, the scopes to register on the Slack app, less what `config.toml [auth].exclude_scopes` drops.
+- `daemon status --json` → `{running, profile, pid, connected, started_at, heartbeat_at, heartbeat_age_seconds, counters}`, or `{running: false, profile}` when no daemon has run for the profile. Times are epoch seconds.
+- `events stats --json` → `{profile, mode, durable, replayable, events, bytes, oldest, newest, consumers}`; `oldest`/`newest` are epoch seconds. `events ack --json` → `{consumer, acked_seq, pending}`.
 
 ## Sending later
 
@@ -229,7 +232,7 @@ A name outside this table exits `2` and lists the valid names.
 
 ## `search`
 
-Slack's Real-time Search, paged up to `--limit` (1–100, default 10). `--channel <channel>` keeps every result inside that conversation. Deleted users and archived channels are left out unless `--include-deleted-users` or `--include-archived` is given; `--include-bots` admits bot posts, though some integration posts arrive without it, marked `is_author_bot`. `--modifiers "has:pin from:@alice"` passes Slack search modifiers, and `--sort timestamp` orders by time instead of relevance. `slack-cli search --help` lists the remaining filters.
+Slack's Real-time Search, paged up to `--limit` (1–100, default 10). `--channel <channel>` keeps every result inside that conversation. Deleted users and archived channels are left out unless `--include-deleted-users` or `--include-archived` is given; `--include-bots` admits bot posts, though some integration posts arrive without it, marked `is_author_bot`. `--modifiers "has:pin from:@alice"` passes Slack search modifiers, and `--sort timestamp` orders by time instead of relevance. `--include-context` adds `context_messages` to each message. `slack-cli search --help` lists the remaining filters.
 
 ## Real-time events
 
@@ -306,8 +309,8 @@ is nothing to pull — report that rather than retrying.
 
 > A command uses the profile's bot token when it holds one, otherwise the user
 > token, except that conversation reads (`messages`, `thread`, `members`, the
-> channel directory) prefer the user token and `search` requires it (`auth
-> status --json` → `tokens` shows which are held). A read made with the bot
+> channel directory) prefer the user token and `search` requires it, apart from `search --capabilities`
+> (`auth status --json` → `tokens` shows which are held). A read made with the bot
 > token can be refused in a conversation the bot cannot see. A message sent with
 > a user token goes out **under the user's own name**, with no bot badge. Do not
 > send on someone's behalf unless they asked for exactly that; show a draft in

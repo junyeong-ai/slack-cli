@@ -503,7 +503,11 @@ pub enum AuthAction {
                       Use the global --profile to name the saved profile (default: team slug)."
     )]
     Login {
-        #[arg(long, value_enum, help = "Authentication method (default: pkce)")]
+        #[arg(
+            long,
+            value_enum,
+            help = "Authentication method (default: static when a token is given, otherwise pkce)"
+        )]
         method: Option<AuthMethodArg>,
 
         #[arg(long, help = "User token (xoxp-...) for static method")]
