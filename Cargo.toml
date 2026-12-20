@@ -29,40 +29,40 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive", "env"] }
-tokio = { version = "1.54.1", default-features = false, features = ["macros", "rt-multi-thread", "time", "sync", "fs", "net", "io-util", "process", "signal"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+tokio = { version = "1.54.2", default-features = false, features = ["macros", "rt-multi-thread", "time", "sync", "fs", "net", "io-util", "process", "signal"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 serde_urlencoded = "0.7.1"
 reqwest = { version = "0.13.5", features = ["json", "rustls", "stream"], default-features = false }
 # `net::http_client_builder` hands reqwest a rustls configuration, which it
 # accepts only from the rustls version it links itself.
-rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-platform-verifier = "0.7.1"
 webpki-roots = "1.0.12"
 # Socket Mode connects through `net::connect_websocket`; the feature only enables rustls.
 tokio-tungstenite = { version = "0.30.0", features = ["connect", "handshake", "rustls-tls-webpki-roots"], default-features = false }
 # The proxy matcher and CONNECT tunnel `reqwest` uses, so Socket Mode follows the
 # same proxy settings as every HTTPS request.
-hyper-util = { version = "0.1.21", default-features = false, features = ["client-legacy", "client-proxy", "tokio"] }
-http = "1.5.0"
+hyper-util = { version = "0.1.22", default-features = false, features = ["client-legacy", "client-proxy", "tokio"] }
+http = "1.6.0"
 tower-service = "0.3.3"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
-rusqlite = { version = "0.42.0", features = ["bundled"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
 r2d2 = "0.8.10"
-r2d2_sqlite = "0.37.2"
+r2d2_sqlite = "0.38.0"
 anyhow = "1.0.105"
 thiserror = "2.0.21"
 governor = "0.10.4"
-jiff = { version = "1.0.3", features = ["serde"] }
+jiff = { version = "1.1.1", features = ["serde"] }
 dotenvy = "0.15.7"
 toml = "1.2.3"
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 secrecy = { version = "0.10.3", features = ["serde"] }
 sha2 = "0.11.3"
 base64 = "0.23.1"
-rand = "0.10.4"
+rand = "0.10.5"
 rpassword = "7.5.5"
 etcetera = "0.11.0"
 open = "5.4.5"
@@ -70,8 +70,8 @@ tempfile = "3.27.0"
 url = "2.5.9"
 
 [dev-dependencies]
-tokio = { version = "1.54.1", default-features = false, features = ["test-util"] }
-rstest = "0.29.0"
+tokio = { version = "1.54.2", default-features = false, features = ["test-util"] }
+rstest = "0.29.1"
 wiremock = "0.6.5"
 
 [lints.clippy]

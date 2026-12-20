@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The bundled `slack-workspace` skill holds only what `slack-cli help` does not say, and points to the help for commands and flags. It opens with the rules for posting, editing and deleting, says that a new consumer name reads every stored event again, and pre-approves `slack-cli help`. The example loop that answered every collected event with a fixed text is gone.
+- Dependencies are updated to their latest releases. serde_json 1.0.157 fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659, and serde, serde_core, serde_derive and pin-project-lite leave versions crates.io yanked. rusqlite moves to 0.43, the newest that r2d2_sqlite accepts.
 
 ## [0.23.0] - 2026-12-02
 
