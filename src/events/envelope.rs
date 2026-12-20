@@ -236,6 +236,12 @@ impl SocketEnvelope {
     }
 }
 
+/// Slack sends this once a minute, with no `event` inside, while it withholds
+/// a workspace's events from the app.
+pub fn is_rate_limit_notice(payload: &Value) -> bool {
+    payload.get("type").and_then(Value::as_str) == Some("app_rate_limited")
+}
+
 /// Turns the `event` object of an Events API callback into an `Event`.
 ///
 /// `seq` is assigned later, by whichever store hands out positions, so it

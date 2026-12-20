@@ -793,6 +793,14 @@ async fn connect_once(
             }
             continue;
         }
+        if envelope::is_rate_limit_notice(&envelope.payload) {
+            tracing::warn!(
+                "Slack is withholding events because this workspace sends the app more than \
+                 30,000 an hour, so messages may be missing. Unsubscribe the Slack app from \
+                 event types no rule uses"
+            );
+            continue;
+        }
         let Some(event) = envelope::from_event_callback(&envelope.payload, keep_raw) else {
             continue;
         };
