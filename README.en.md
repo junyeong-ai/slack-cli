@@ -9,18 +9,16 @@
 **A command-line tool for using Slack from your terminal and your AI agents.** Send messages, read conversations, search and receive real-time events without opening a browser.
 
 ```mermaid
-flowchart LR
-    user["You · AI agent"]
-    cli["slack-cli commands"]
-    daemon["slack-cli daemon"]
-    log[("Event log")]
+flowchart BT
     slack["Slack"]
+    cli["slack-cli commands"]
+    daemon["slack-cli daemon<br/>(event log)"]
+    user["You · AI agent"]
 
-    user <-->|"commands · JSON"| cli
-    cli <-->|"send · read · search"| slack
+    slack <-->|"send · read · search"| cli
+    cli <-->|"commands · JSON"| user
     slack -->|"mentions · thread replies"| daemon
-    daemon --> log
-    log -->|"events pull"| user
+    daemon -->|"events pull"| user
 ```
 
 - **Output for agents** — `--json` prints single-line JSON, and exit codes and error JSON tell failures apart.
@@ -251,14 +249,11 @@ If a scope is not allowed, list it in `exclude_scopes` under [Configuration](#co
 
 ### Which token is used
 
-```mermaid
-flowchart LR
-    start(["Run a command"]) --> env{"SLACK_USER_TOKEN or<br/>SLACK_BOT_TOKEN set?"}
-    env -->|"yes"| envtoken["Token from the environment"]
-    env -->|"no"| flag{"--profile or<br/>SLACK_PROFILE set?"}
-    flag -->|"yes"| named["That profile"]
-    flag -->|"no"| active["Active profile"]
-```
+When several are set, the first one in this list is used.
+
+1. The environment variables `SLACK_USER_TOKEN` and `SLACK_BOT_TOKEN`
+2. The profile named by `--profile` or `SLACK_PROFILE`
+3. The active profile (changed with `auth use`)
 
 When a profile holds both tokens, commands that write use the bot token and search uses the user token. Tokens are stored only in `auth.json`, and each profile has its own cache and events.
 
@@ -363,14 +358,10 @@ A `.env` in the working directory, or in the nearest parent that has one, is rea
 A Socket Mode daemon receives Slack's events and keeps only those that match your rules.
 
 ```mermaid
-flowchart LR
-    slack["Slack"] -->|"Socket Mode"| dedup
-    subgraph daemon["slack-cli daemon run"]
-        dedup["Drop duplicates"] --> rule{"Matches a rule?"}
-        rule -->|"no"| drop["Discard"]
-        rule -->|"yes"| log[("Event log")]
-        log --> sink["Sink"]
-    end
+flowchart TB
+    slack["Slack"] -->|"Socket Mode"| daemon["slack-cli daemon<br/>keeps events that match a rule"]
+    daemon --> log[("Event log")]
+    daemon --> sink["Sink"]
     log -->|"pull: events pull"| agent["Agent"]
     sink -->|"push: exec · http"| agent
 ```
@@ -407,11 +398,9 @@ Use **only one**. With both, every event arrives twice.
 sequenceDiagram
     participant A as Agent
     participant C as slack-cli
-    participant S as Slack
     A->>C: events pull --consumer agent --json
     C-->>A: events (seq 41, 42)
     A->>C: send (reply to 41)
-    C->>S: post the message
     A->>C: events ack --through 41
     Note over A,C: Stop before the ack and 41 arrives again
 ```

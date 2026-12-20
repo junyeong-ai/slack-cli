@@ -9,18 +9,16 @@
 **터미널과 AI 에이전트에서 Slack을 쓰는 명령줄 도구입니다.** 메시지 전송, 대화 조회, 검색, 실시간 이벤트 수신을 브라우저 없이 처리합니다.
 
 ```mermaid
-flowchart LR
-    user["사람 · AI 에이전트"]
-    cli["slack-cli 명령"]
-    daemon["slack-cli daemon"]
-    log[("이벤트 로그")]
+flowchart BT
     slack["Slack"]
+    cli["slack-cli 명령"]
+    daemon["slack-cli daemon<br/>(이벤트 로그)"]
+    user["사람 · AI 에이전트"]
 
-    user <-->|"명령 · JSON"| cli
-    cli <-->|"전송 · 조회 · 검색"| slack
+    slack <-->|"전송 · 조회 · 검색"| cli
+    cli <-->|"명령 · JSON"| user
     slack -->|"멘션 · 스레드 답글"| daemon
-    daemon --> log
-    log -->|"events pull"| user
+    daemon -->|"events pull"| user
 ```
 
 - **에이전트용 출력** — `--json`은 한 줄 JSON을 내고, 실패는 종료 코드와 오류 JSON으로 구분합니다.
@@ -251,14 +249,11 @@ search:read.public  users:read  users:read.email
 
 ### 어떤 토큰이 쓰이나
 
-```mermaid
-flowchart LR
-    start(["명령 실행"]) --> env{"SLACK_USER_TOKEN 또는<br/>SLACK_BOT_TOKEN이 있나?"}
-    env -->|"예"| envtoken["환경 변수의 토큰"]
-    env -->|"아니요"| flag{"--profile 또는<br/>SLACK_PROFILE이 있나?"}
-    flag -->|"예"| named["지정한 프로필"]
-    flag -->|"아니요"| active["활성 프로필"]
-```
+여러 개가 설정돼 있으면 위에 있는 것을 씁니다.
+
+1. 환경 변수 `SLACK_USER_TOKEN`, `SLACK_BOT_TOKEN`
+2. `--profile`이나 `SLACK_PROFILE`로 지정한 프로필
+3. 활성 프로필 (`auth use`로 바꿈)
 
 프로필에 토큰이 둘 다 있으면 쓰기 명령은 봇 토큰을, 검색은 user 토큰을 씁니다. 토큰은 `auth.json`에만 저장되며, 캐시와 이벤트는 프로필마다 분리됩니다.
 
@@ -363,14 +358,10 @@ subscribe_emoji = "eyes"
 Socket Mode 데몬이 Slack의 이벤트를 받아 규칙에 맞는 것만 남깁니다.
 
 ```mermaid
-flowchart LR
-    slack["Slack"] -->|"Socket Mode"| dedup
-    subgraph daemon["slack-cli daemon run"]
-        dedup["중복 제거"] --> rule{"규칙에 맞나?"}
-        rule -->|"아니요"| drop["버림"]
-        rule -->|"예"| log[("이벤트 로그")]
-        log --> sink["싱크"]
-    end
+flowchart TB
+    slack["Slack"] -->|"Socket Mode"| daemon["slack-cli daemon<br/>규칙에 맞는 이벤트만 남김"]
+    daemon --> log[("이벤트 로그")]
+    daemon --> sink["싱크"]
     log -->|"pull: events pull"| agent["에이전트"]
     sink -->|"push: exec · http"| agent
 ```
@@ -407,11 +398,9 @@ slack-cli daemon run                        # launchd나 systemd로 계속 실�
 sequenceDiagram
     participant A as 에이전트
     participant C as slack-cli
-    participant S as Slack
     A->>C: events pull --consumer agent --json
     C-->>A: 이벤트 (seq 41, 42)
     A->>C: send (41에 답장)
-    C->>S: 메시지 게시
     A->>C: events ack --through 41
     Note over A,C: ack 전에 멈추면 41을 다시 받습니다
 ```
