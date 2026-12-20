@@ -75,6 +75,17 @@ if download_binary 1.2.3+build.4 test; then exit 1; fi
 }
 
 #[test]
+fn every_linux_gets_the_static_build() {
+    run(r#"
+uname() { case "$1" in -s) echo Linux ;; -m) echo "$MACHINE" ;; esac; }
+MACHINE=x86_64
+[ "$(detect_platform)" = x86_64-unknown-linux-musl ]
+MACHINE=aarch64
+[ "$(detect_platform)" = aarch64-unknown-linux-musl ]
+"#);
+}
+
+#[test]
 fn a_missing_release_skill_is_not_replaced_with_main() {
     run(r#"
 curl() { printf '%s\n' "$2" >> "$TEST_ROOT/requests"; return 22; }

@@ -21,10 +21,8 @@ body:
     attributes:
       label: Platform
       options:
-        - Linux x86_64 (gnu)
-        - Linux x86_64 (musl)
-        - Linux aarch64 (gnu)
-        - Linux aarch64 (musl)
+        - Linux x86_64
+        - Linux aarch64
         - macOS Apple Silicon
         - macOS Intel
         - Windows x86_64

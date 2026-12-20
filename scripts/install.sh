@@ -103,13 +103,9 @@ detect_platform() {
     arch=$(uname -m)
 
     case "$os" in
-        linux)
-            if is_musl_system; then
-                os="unknown-linux-musl"
-            else
-                os="unknown-linux-gnu"
-            fi
-            ;;
+        # The musl build is statically linked, so it runs whatever C library the
+        # system has. The gnu build needs a recent enough glibc.
+        linux) os="unknown-linux-musl" ;;
         darwin) os="apple-darwin" ;;
         *) echo "Unsupported OS: $os"; exit 1 ;;
     esac
@@ -121,11 +117,6 @@ detect_platform() {
     esac
 
     echo "${arch}-${os}"
-}
-
-is_musl_system() {
-    [ -f /etc/alpine-release ] && return 0
-    ldd --version 2>&1 | grep -qi musl
 }
 
 compute_sha256() {
