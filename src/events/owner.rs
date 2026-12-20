@@ -120,6 +120,9 @@ impl EventOwner {
         Ok(())
     }
 
+    /// Names the directory the event store lives in. A change to the serialized
+    /// form, its field order included, opens an empty store and leaves behind
+    /// the subscriptions, positions and unread events Slack will not send again.
     pub fn namespace(&self) -> Result<String> {
         let digest = Sha256::digest(serde_json::to_vec(self)?);
         Ok(format!(
@@ -134,5 +137,27 @@ impl EventOwner {
 
     pub fn accepts(&self, identity: &crate::slack::SlackAuthIdentity) -> bool {
         self.team_id == identity.team_id && self.user_id == identity.user_id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::events::EventPaths;
+
+    #[test]
+    fn an_event_store_keeps_the_directory_earlier_releases_gave_it() {
+        let owner = EventOwner {
+            profile: "acme".into(),
+            endpoint: "https://slack.com/api".into(),
+            team_id: "T0123".into(),
+            user_id: "U0123".into(),
+        };
+        let paths = EventPaths::new(Path::new("events"), &owner.namespace().unwrap());
+        assert_eq!(
+            paths.root(),
+            Path::new("events")
+                .join("acme-f0a5c8e07581e2081e607710e84e50f9e01-387713528ddd958a490283cd7b9bbf95c449bad96ed42559477710505950d1cf")
+        );
     }
 }
