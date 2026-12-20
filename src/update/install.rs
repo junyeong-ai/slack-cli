@@ -97,6 +97,9 @@ fn hex(bytes: &[u8]) -> String {
 
 /// Pinning the tag, not just the workflow, refuses a genuinely-signed binary
 /// lifted from another release and re-uploaded under this one's asset names.
+/// It does not tell one asset of the tag from another, so a swapped target's
+/// binary verifies. That installs the wrong architecture, never foreign code,
+/// because the same workflow run built every asset.
 fn certificate_identity(repository: &str, version: &str) -> String {
     format!(
         r"^https://github\.com/{}/\.github/workflows/release\.yml@refs/tags/v{}$",

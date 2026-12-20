@@ -22,6 +22,8 @@ pub enum Grant<'a> {
     },
 }
 
+/// Calls `oauth.v2.access` without `SlackCore`: the request carries no bearer
+/// token, and the response has its own envelope.
 pub struct TokenExchange {
     pub api_base_url: String,
     pub http: reqwest::Client,

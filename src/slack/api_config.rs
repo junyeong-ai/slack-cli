@@ -139,9 +139,10 @@ const SEARCH_CAPABILITIES: MethodScopes = MethodScopes::shared(&["search:read.pu
 /// user/bot installation scopes.
 const SOCKET_MODE: MethodScopes = MethodScopes::app_level(&["connections:write"]);
 
-/// Every Slack method this CLI calls, with the request shape, token policy,
+/// Every Slack method `SlackCore` calls, with the request shape, token policy,
 /// rate ceiling and scope requirement each one carries. Nothing about a method
-/// is declared anywhere else.
+/// is declared anywhere else. `oauth.v2.access` is the one method called outside
+/// `SlackCore`, by `auth::oauth::exchange`.
 pub const API_METHODS: &[(&str, ApiConfig)] = &[
     (
         "conversations.history",
@@ -374,6 +375,8 @@ pub const API_METHODS: &[(&str, ApiConfig)] = &[
         },
     ),
     (
+        // A bot token would need an `action_token` from a message event's
+        // payload, which a CLI never receives.
         "assistant.search.context",
         ApiConfig {
             encoding: RequestEncoding::Json,
@@ -383,6 +386,7 @@ pub const API_METHODS: &[(&str, ApiConfig)] = &[
         },
     ),
     (
+        // Takes no `action_token`, so a bot token answers it too.
         "assistant.search.info",
         ApiConfig {
             encoding: RequestEncoding::Json,
