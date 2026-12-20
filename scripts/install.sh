@@ -107,13 +107,13 @@ detect_platform() {
         # system has. The gnu build needs a recent enough glibc.
         linux) os="unknown-linux-musl" ;;
         darwin) os="apple-darwin" ;;
-        *) echo "Unsupported OS: $os"; exit 1 ;;
+        *) echo "❌ Unsupported OS: $os" >&2; exit 1 ;;
     esac
 
     case "$arch" in
         x86_64) arch="x86_64" ;;
         aarch64|arm64) arch="aarch64" ;;
-        *) echo "Unsupported architecture: $arch"; exit 1 ;;
+        *) echo "❌ Unsupported architecture: $arch" >&2; exit 1 ;;
     esac
 
     echo "${arch}-${os}"
