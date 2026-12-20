@@ -221,6 +221,8 @@ async fn handle_events_action(
     }
 }
 
+/// Leaves a stop request in the state database instead of signalling the
+/// recorded pid, which may belong to another process by now.
 fn stop_daemon(runtime: &events::EventRuntime, as_json: bool) -> Result<()> {
     let Some(status) = runtime.state.daemon_status()? else {
         anyhow::bail!("no daemon has run for this profile");

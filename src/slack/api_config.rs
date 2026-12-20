@@ -26,7 +26,9 @@ pub struct RatePolicy {
 /// The scopes a token must carry for this CLI's use of a method. Where the
 /// CLI always sends an optional argument that widens the requirement — the
 /// message metadata on conversation reads, the email field on users — the
-/// scope behind it belongs here too.
+/// scope behind it belongs here too. Slack refuses a whole authorization over
+/// one scope the token kind cannot hold, and a new scope costs every existing
+/// user a change to their Slack app and a new `auth login`.
 #[derive(Debug, Clone, Copy)]
 pub struct MethodScopes {
     pub user: &'static [&'static str],
@@ -141,8 +143,7 @@ const SOCKET_MODE: MethodScopes = MethodScopes::app_level(&["connections:write"]
 
 /// Every Slack method `SlackCore` calls, with the request shape, token policy,
 /// rate ceiling and scope requirement each one carries. Nothing about a method
-/// is declared anywhere else. `oauth.v2.access` is the one method called outside
-/// `SlackCore`, by `auth::oauth::exchange`.
+/// is declared anywhere else.
 pub const API_METHODS: &[(&str, ApiConfig)] = &[
     (
         "conversations.history",

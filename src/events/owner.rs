@@ -9,6 +9,9 @@ use crate::auth::{AuthError, Authenticator, TokenKind, TokenPolicy};
 use crate::slack::SlackClient;
 use secrecy::ExposeSecret;
 
+/// Who an event store belongs to. A store is never adopted by its directory
+/// name or contents: one without this identity is left in place and not
+/// imported, since it can hold another workspace's messages.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct EventOwner {
     pub profile: String,

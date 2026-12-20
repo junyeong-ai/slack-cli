@@ -30,7 +30,8 @@ impl EventKind {
 
     /// The Slack event types this daemon understands. Anything else is
     /// acknowledged and dropped: an app may be subscribed to more than the
-    /// rules can express, and an unknown type is not an error.
+    /// rules can express, and an unknown type is not an error. Both READMEs
+    /// list the event types to subscribe the app to, so a new kind goes there.
     fn from_slack(event_type: &str) -> Option<Self> {
         match event_type {
             "message" => Some(Self::Message),

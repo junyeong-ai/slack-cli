@@ -4,6 +4,8 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params, types
 
 use super::error::CacheResult;
 
+/// Raise with any change to `SCHEMA_DDL`. Without it existing caches keep the
+/// old tables and return wrong data without an error.
 pub const SCHEMA_VERSION: i32 = 4;
 
 /// Every object the cache owns. `apply_schema` drops and recreates all of it

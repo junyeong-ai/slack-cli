@@ -11,6 +11,9 @@ pub enum CacheStatus {
 }
 
 impl SqliteCache {
+    /// Every user query passes through here before `MATCH`, which reads raw
+    /// input as FTS5 syntax. An empty result means skip the search: FTS5
+    /// refuses an empty expression.
     pub(super) fn process_fts_query(&self, query: &str) -> String {
         let trimmed = query.trim();
 

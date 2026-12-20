@@ -23,6 +23,8 @@ pub struct LoopbackReceiver {
 }
 
 impl LoopbackReceiver {
+    /// No other port is tried: Slack matches the redirect URI exactly, so a
+    /// port the app does not register fails the login.
     pub async fn bind(port: u16) -> Result<Self, OAuthError> {
         let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
         let listener = TcpListener::bind(addr)

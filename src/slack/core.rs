@@ -336,6 +336,8 @@ impl SlackCore {
                 }
             };
 
+            // A transport error or a 5xx below is returned, never replayed: Slack
+            // may already have acted on the request.
             let response = response.map_err(|source| SlackApiError::Transport { source })?;
             let status = response.status();
             let headers = response.headers().clone();
@@ -437,7 +439,9 @@ fn lookup_config(method: &str) -> Result<&'static ApiConfig> {
 
 /// The scopes the method declares for the kind of token that was actually
 /// sent. Slack says only that a scope is missing, not which; this is what the
-/// registry already knows about the call that failed.
+/// registry already knows about the call that failed. Nothing checks scopes
+/// before a call: a pasted token records none, and a grant can differ from
+/// the configuration.
 fn scope_requirement(api_config: &'static ApiConfig, kind: Option<TokenKind>) -> Vec<String> {
     let Some(kind) = kind else {
         return Vec::new();

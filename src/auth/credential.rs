@@ -36,7 +36,8 @@ pub struct Credential {
     pub scopes: Vec<String>,
 }
 
-/// What a credential can do for a request issued now.
+/// What a credential can do for a request issued now. Only the recorded expiry
+/// starts a renewal, never an API error: Slack's `expires_in` is authoritative.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Readiness {
     /// Usable as it stands.
