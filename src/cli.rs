@@ -320,7 +320,12 @@ pub enum Command {
         include_archived_channels: bool,
         #[arg(long = "no-semantic", help = "Force keyword-only matching")]
         disable_semantic_search: bool,
-        #[arg(long, value_enum, default_value = "score")]
+        #[arg(
+            long,
+            value_enum,
+            default_value = "score",
+            help = "Order by relevance or by time. `timestamp` also matches keywords only, so it can find different messages"
+        )]
         sort: SearchSort,
         #[arg(long, value_enum, default_value = "desc")]
         sort_dir: SearchSortDirection,

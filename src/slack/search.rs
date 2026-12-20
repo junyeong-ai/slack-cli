@@ -330,7 +330,8 @@ impl SlackSearchClient {
 
 /// `channel_id` restricts the search through the `in:` modifier. Slack treats
 /// `context_channel_id` as a relevance hint and still returns results from
-/// other conversations.
+/// other conversations. Its documentation says `modifiers` affects only
+/// `term_clauses`, but it filters a plain `query` as well.
 fn build_request_params(query: &str, options: &SearchOptions, channel_id: Option<&str>) -> Value {
     let channel_types: Vec<&'static str> = options
         .channel_types

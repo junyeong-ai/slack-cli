@@ -67,7 +67,7 @@ slack-cli messages "#general" --oldest 2025-01-01 --latest 2025-01-31
 slack-cli messages "#general" --exclude-bots            # Exclude bot messages
 slack-cli messages "#general" --cursor <next_cursor>    # Next page (next_cursor from JSON output)
 slack-cli thread "#general" 1234.5678                   # Thread
-slack-cli search "keyword" --sort timestamp             # Real-time Search
+slack-cli search "why did the deploy date change?"      # Real-time Search
 ```
 
 **JSON input** — `--blocks` / `--attachments` / `--metadata` accept three source forms:
@@ -525,7 +525,7 @@ In `--json` mode every stderr line is a JSON object too: log records carry `leve
 - `--modifiers <expr>` — Search modifiers, e.g. `"has:pin from:@alice"`
 - `--no-semantic` — Force keyword-only matching (skip the API's automatic semantic mode)
 - `--capabilities` — Report the workspace's semantic-search availability instead of running a query
-- `--sort <score|timestamp>` — Sort field (default: `score`)
+- `--sort <score|timestamp>` — Sort field (default: `score`). `timestamp` changes more than the order: it matches keywords only, so it can find different messages
 - `--sort-dir <asc|desc>` — Sort direction (default: `desc`)
 
 ---

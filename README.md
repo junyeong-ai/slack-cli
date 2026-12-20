@@ -67,7 +67,7 @@ slack-cli messages "#general" --oldest 2025-01-01 --latest 2025-01-31
 slack-cli messages "#general" --exclude-bots            # 봇 메시지 제외
 slack-cli messages "#general" --cursor <next_cursor>    # 다음 페이지 (JSON 출력의 next_cursor)
 slack-cli thread "#general" 1234.5678                   # 스레드
-slack-cli search "키워드" --sort timestamp              # Real-time Search
+slack-cli search "배포 일정이 바뀐 이유는?"             # Real-time Search
 ```
 
 **JSON 입력**: `--blocks` / `--attachments` / `--metadata`는 세 가지 입력 형태를 지원합니다.
@@ -515,7 +515,7 @@ Slack, OAuth, 릴리스 다운로드, Socket Mode를 포함한 모든 연결은 
 - `--modifiers <expr>` — 검색 수식어 (예: `"has:pin from:@alice"`)
 - `--no-semantic` — 키워드 일치만 사용 (시맨틱 검색 비활성)
 - `--capabilities` — 질의 대신 워크스페이스의 시맨틱 검색 가용 여부 출력
-- `--sort <score|timestamp>` — 정렬 기준 (기본: `score`)
+- `--sort <score|timestamp>` — 정렬 기준 (기본: `score`). `timestamp`는 순서만 바꾸지 않고 키워드 일치로만 찾으므로 결과가 달라질 수 있습니다
 - `--sort-dir <asc|desc>` — 정렬 방향 (기본: `desc`)
 
 ---

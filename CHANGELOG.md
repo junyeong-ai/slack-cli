@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `send` reports every message Slack makes of one long text. Slack may split a text over about 4,000 characters and answers with the last message's `ts`, so deleting or editing by that `ts` left the others in the channel. `send --json` adds `split_message_timestamps` when that happens, and the text output lists them.
 - `send`, `update` and `schedule` warn when Slack cuts a text at its length limit. The end was lost without a word.
 - The event daemon warns when Slack withholds events because the workspace passed 30,000 an hour. It skipped the notice, so missing mentions had no explanation.
+- `search --sort timestamp` is documented as Slack runs it: it matches keywords only, so it can find different messages and not just another order.
 
 ## [0.23.0] - 2026-12-02
 
