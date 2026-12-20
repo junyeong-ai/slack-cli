@@ -120,6 +120,9 @@ pub enum Command {
     #[command(
         about = "Send a message to a channel or DM",
         long_about = "Send a message to a channel or DM.\n\
+                      Slack may post a --text longer than about 4,000 characters as several \
+                      messages. `ts` is then the last of them, and \
+                      `split_message_timestamps` lists them all.\n\
                       JSON sources for --blocks/--attachments/--metadata accept:\n  \
                         -          read from stdin (allowed for at most one flag)\n  \
                         @path.json read from file\n  \

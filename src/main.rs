@@ -238,11 +238,7 @@ async fn run(cli: Cli) -> Result<()> {
             let id = resolve_channel(&channel, &slack, &cache, cli.json).await?;
             let result = slack.messages.send(&id, payload, thread.as_deref()).await?;
 
-            if cli.json {
-                format::print_json(&result)?;
-            } else {
-                outln!("✓ Sent: {}", result.ts)?;
-            }
+            format::print_sent(&result, cli.json)?;
         }
 
         Command::Update {

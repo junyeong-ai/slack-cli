@@ -474,7 +474,7 @@ Every connection, including Slack, OAuth, release downloads and Socket Mode, tru
   - channels: `topic`, `purpose`, `created`, `creator`, `is_member`, `is_archived`, `is_private`, `user` (the DM peer's user id)
 
 ### send / update Options
-- `-t, --text <TEXT>` — Message text (also used as the notification fallback when blocks are present)
+- `-t, --text <TEXT>` — Message text (also used as the notification fallback when blocks are present). Slack may post more than about 4,000 characters as several messages. `send --json` then gives the last one as `ts` and every one, in order, in `split_message_timestamps`, so delete or edit each of them. When Slack cuts a text at 40,000 characters, a warning appears on stderr
 - `--markdown-text <TEXT>` — Standard-markdown body, rendered by Slack (max 12,000 chars). Not combinable with `--text`/`--blocks`
 - `-b, --blocks <SOURCE>` — Block Kit blocks (JSON array). `-` / `@file` / inline
 - `-a, --attachments <SOURCE>` — Legacy attachments (JSON array). Same source vocabulary

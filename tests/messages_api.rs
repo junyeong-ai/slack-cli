@@ -198,6 +198,36 @@ async fn send_posts_markdown_text_verbatim() {
     assert!(body.get("blocks").is_none());
 }
 
+/// Slack answers a split text with the last message's `ts`, so deleting or
+/// editing by that alone would leave the rest in the channel.
+#[tokio::test]
+async fn send_lists_every_message_a_long_text_became() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/chat.postMessage"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "ok": true,
+            "channel": "C123",
+            "ts": "1700000000.000300",
+            "split_message_timestamps": ["1700000000.000200", "1700000000.000300"],
+        })))
+        .mount(&server)
+        .await;
+
+    let (client, _store) = test_client(&server).await;
+    let payload = MessagePayload {
+        text: Some("text".into()),
+        ..Default::default()
+    };
+    let sent = client.messages.send("C123", payload, None).await.unwrap();
+
+    assert_eq!(sent.ts, "1700000000.000300");
+    assert_eq!(
+        sent.split_message_timestamps,
+        ["1700000000.000200", "1700000000.000300"]
+    );
+}
+
 #[tokio::test]
 async fn schedule_posts_the_time_content_and_thread() {
     let server = MockServer::start().await;

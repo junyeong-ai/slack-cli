@@ -4,7 +4,7 @@ use crate::local_time;
 use crate::slack::types::{MessageFile, SlackChannel, SlackMessage, SlackUser};
 use crate::slack::{
     Bookmark, CustomEmoji, MessageReactions, PinnedMessage, ScheduleResponse, ScheduledMessage,
-    SearchCapabilities, SearchResults,
+    SearchCapabilities, SearchResults, SendResponse,
 };
 use crate::update::install::Signature;
 use crate::update::{Action, UpdateOutcome};
@@ -724,6 +724,22 @@ pub fn print_pins(pins: &[PinnedMessage], as_json: bool) -> Result<(), OutputErr
         }
     }
     Ok(())
+}
+
+pub fn print_sent(sent: &SendResponse, as_json: bool) -> Result<(), OutputError> {
+    if as_json {
+        return print_json(sent);
+    }
+
+    if sent.split_message_timestamps.is_empty() {
+        outln!("✓ Sent: {}", sent.ts)
+    } else {
+        outln!(
+            "✓ Sent as {} messages: {}",
+            sent.split_message_timestamps.len(),
+            sent.split_message_timestamps.join(" ")
+        )
+    }
 }
 
 pub fn print_schedule(scheduled: &ScheduleResponse, as_json: bool) -> Result<(), OutputError> {

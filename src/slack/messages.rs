@@ -15,6 +15,16 @@ pub struct MessageResponse {
     pub ts: String,
 }
 
+#[derive(Debug, serde::Serialize)]
+pub struct SendResponse {
+    pub channel: String,
+    pub ts: String,
+    /// The `ts` of every message Slack split a long text into, in the order it
+    /// posted them and ending with `ts`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub split_message_timestamps: Vec<String>,
+}
+
 #[derive(Debug, serde::Serialize, Deserialize)]
 pub struct ScheduleResponse {
     pub channel: String,
@@ -116,6 +126,24 @@ impl MessagePayload {
     }
 }
 
+fn warn_if_truncated(response: &Value) {
+    if is_truncated(response) {
+        tracing::warn!(
+            "Slack cut the text at its length limit, so the end is missing from the message"
+        );
+    }
+}
+
+/// Slack accepts an overlong text, drops the end and says so only in
+/// `warning`, a comma-separated list of codes.
+fn is_truncated(response: &Value) -> bool {
+    response["warning"].as_str().is_some_and(|codes| {
+        codes
+            .split(',')
+            .any(|code| code.trim() == "message_truncated")
+    })
+}
+
 pub struct SlackMessageClient {
     core: Arc<SlackCore>,
 }
@@ -130,20 +158,28 @@ impl SlackMessageClient {
         channel: &str,
         payload: MessagePayload,
         thread_ts: Option<&str>,
-    ) -> Result<MessageResponse> {
+    ) -> Result<SendResponse> {
         payload.validate()?;
         let params = payload.into_post_json(channel, thread_ts);
         let response = self
             .core
             .api_call_in_conversation("chat.postMessage", params, "channel")
             .await?;
+        warn_if_truncated(&response);
 
         let ts = response["ts"]
             .as_str()
             .ok_or_else(|| anyhow!("Missing timestamp in response"))?;
-        Ok(MessageResponse {
+        Ok(SendResponse {
             channel: response["channel"].as_str().unwrap_or(channel).to_string(),
             ts: ts.to_string(),
+            split_message_timestamps: response["split_message_timestamps"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(ToOwned::to_owned)
+                .collect(),
         })
     }
 
@@ -166,6 +202,7 @@ impl SlackMessageClient {
             .core
             .api_call_in_conversation("chat.scheduleMessage", params, "channel")
             .await?;
+        warn_if_truncated(&response);
 
         Ok(ScheduleResponse {
             channel: response["channel"].as_str().unwrap_or(channel).to_string(),
@@ -231,6 +268,7 @@ impl SlackMessageClient {
             .core
             .api_call_in_conversation("chat.update", params, "channel")
             .await?;
+        warn_if_truncated(&response);
 
         Ok(MessageResponse {
             channel: response["channel"].as_str().unwrap_or(channel).to_string(),

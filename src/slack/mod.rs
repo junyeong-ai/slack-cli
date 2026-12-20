@@ -24,7 +24,9 @@ pub use client::SlackClient;
 pub use emoji::CustomEmoji;
 pub use error::SlackApiError;
 pub use files::{UploadOptions, UploadedFile};
-pub use messages::{MessagePayload, MessageResponse, ScheduleResponse, ScheduledMessage};
+pub use messages::{
+    MessagePayload, MessageResponse, ScheduleResponse, ScheduledMessage, SendResponse,
+};
 pub use pins::PinnedMessage;
 pub use reactions::MessageReactions;
 pub use search::{

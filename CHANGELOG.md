@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The bundled `slack-workspace` skill holds only what `slack-cli help` does not say, and points to the help for commands and flags. It opens with the rules for posting, editing and deleting, says that a new consumer name reads every stored event again, and pre-approves `slack-cli help`. The example loop that answered every collected event with a fixed text is gone.
 - Dependencies are updated to their latest releases. serde_json 1.0.157 fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659, and serde, serde_core, serde_derive and pin-project-lite leave versions crates.io yanked. rusqlite moves to 0.43, the newest that r2d2_sqlite accepts.
 
+### Fixed
+
+- `send` reports every message Slack makes of one long text. Slack may split a text over about 4,000 characters and answers with the last message's `ts`, so deleting or editing by that `ts` left the others in the channel. `send --json` adds `split_message_timestamps` when that happens, and the text output lists them.
+- `send`, `update` and `schedule` warn when Slack cuts a text at its length limit. The end was lost without a word.
+
 ## [0.23.0] - 2026-12-02
 
 ### Changed

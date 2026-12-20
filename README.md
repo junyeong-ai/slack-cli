@@ -464,7 +464,7 @@ Slack, OAuth, 릴리스 다운로드, Socket Mode를 포함한 모든 연결은 
   - channels: `topic`, `purpose`, `created`, `creator`, `is_member`, `is_archived`, `is_private`, `user` (DM 의 상대 user id)
 
 ### send / update 옵션
-- `-t, --text <TEXT>` — 메시지 텍스트 (blocks 동반 시 알림 폴백)
+- `-t, --text <TEXT>` — 메시지 텍스트 (blocks 동반 시 알림 폴백). 약 4,000자를 넘으면 Slack이 여러 메시지로 나눠 게시할 수 있습니다. 그때 `send --json`의 `ts`는 마지막 메시지이고 `split_message_timestamps`에 모든 메시지의 `ts`가 순서대로 있으니, 지우거나 고칠 때는 메시지마다 하세요. 40,000자를 넘어 Slack이 뒤를 자르면 stderr에 경고가 나옵니다
 - `--markdown-text <TEXT>` — 표준 Markdown 본문 (Slack이 렌더링, 최대 12,000자). `--text`/`--blocks` 와 동시 사용 불가
 - `-b, --blocks <SOURCE>` — Block Kit blocks (JSON array). `-` / `@file` / inline
 - `-a, --attachments <SOURCE>` — Legacy attachments (JSON array). 동일 SOURCE 어휘
