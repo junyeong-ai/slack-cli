@@ -19,7 +19,7 @@ env:
   CARGO_BUILD_WARNINGS: deny
 
 # The `main` ruleset requires every job here by name; renaming one needs the
-# ruleset updated (CLAUDE.md, "Build & test").
+# ruleset updated (CLAUDE.md, "Steps that reach users or cannot be undone").
 jobs:
   fmt:
     name: rustfmt
