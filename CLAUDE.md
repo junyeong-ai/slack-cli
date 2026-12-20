@@ -2,7 +2,7 @@
 
 Before pushing, run what `.github/workflows/ci.yml`, `lint.yml` and `supply-chain.yml` run. Tests serve Slack from `127.0.0.1`: in a shell that sets `HTTP_PROXY` or `HTTPS_PROXY`, add `127.0.0.1,localhost` to `NO_PROXY`, or the mocked calls go to the proxy and fail.
 
-A Rust bump changes `rust-toolchain.toml`, `rust-version` in `Cargo.toml`, and the badge, build and requirements lines in both READMEs.
+A Rust bump changes `rust-toolchain.toml`, `rust-version` in `Cargo.toml`, and the badge and the source build row in both READMEs.
 
 ## Steps that reach users or cannot be undone
 

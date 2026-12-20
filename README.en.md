@@ -6,196 +6,216 @@
 
 > **English** | **[한국어](README.md)**
 
-**Run core Slack workflows from your terminal and your AI agents.** Send messages, search context, manage reactions, pins, bookmarks, users, and channels without opening a browser.
+**A command-line tool for using Slack from your terminal and your AI agents.** Send messages, read conversations, search and receive real-time events without opening a browser.
 
----
+```mermaid
+flowchart LR
+    user["You · AI agent"]
+    cli["slack-cli commands"]
+    daemon["slack-cli daemon"]
+    log[("Event log")]
+    slack["Slack"]
 
-## Why Slack CLI?
+    user <-->|"commands · JSON"| cli
+    cli <-->|"send · read · search"| slack
+    slack -->|"mentions · thread replies"| daemon
+    daemon --> log
+    log -->|"events pull"| user
+```
 
-- **Agent-ready output** — `--json` emits single-line JSON when piped, defaults stay lean with `--expand` for more, and failures are classified by exit code and an `{"error": {...}}` envelope
-- **Bundled Claude Code skill** — the installer adds the `slack-workspace` skill matching the installed binary by default
-- **Real-time events** — read mentions and subscribed thread replies collected by the Socket Mode daemon with `events pull`
-- **Local lookups** — user and channel names resolve from a SQLite FTS5 cache
+- **Output for agents** — `--json` prints single-line JSON, and exit codes and error JSON tell failures apart.
+- **Claude Code skill included** — the installer adds the `slack-workspace` skill of the same version.
+- **Real-time events** — pick up the mentions and thread replies the daemon collected, where you left off.
+- **Fast name lookup** — user and channel names come from a local cache.
 
----
+[Quick Start](#quick-start) · [Commands](#commands) · [Usage](#usage) · [Authentication](#authentication) · [Configuration](#configuration) · [Real-time Events](#real-time-events) · [Install and Update](#install-and-update) · [Troubleshooting](#troubleshooting)
 
 ## Quick Start
 
 ```bash
-# Install
+# 1. Install (macOS, Linux)
 curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/install.sh | bash
 
-# Log in (browser OAuth)
-slack-cli auth login --client-id <your-client-id>
+# 2. Log in: one of the two
+slack-cli auth login --client-id <client-id>   # log in through the browser
+slack-cli auth login --method static           # paste a token you already have
 
-# Or paste an existing token
-slack-cli auth login --user-token xoxp-your-token
-
-# Use
-slack-cli cache refresh
+# 3. Use
 slack-cli users "john"
 slack-cli send "#general" -t "Hello!"
+slack-cli search "why did the deploy date change?"
 ```
 
----
+- No client ID yet? Follow [Prepare a Slack app](#prepare-a-slack-app) first.
+- On Windows, see [Install and Update](#install-and-update).
+- The first lookup by name downloads the user or channel list. In a large workspace this takes a few minutes.
 
-## Key Features
+## Commands
 
-### Channel identifier (`<channel>` argument)
-
-`#name` · `name` (unique exact cached name, case-insensitive) · `C…/G…` channel ID · `D…` DM ID · `U…/W…` user ID (looks up an existing DM accessible to the operation's token; never creates a DM — open a new one with `dm`)
+`slack-cli help <command>` shows the options. Any command takes `--json` (JSON output), `--profile <name>` (another profile for this run) and `-v` (debug logs). [Naming a channel](#naming-a-channel) lists what `<ch>` accepts.
 
 ### Messages
-```bash
-slack-cli send "#general" -t "Announcement"             # Send (text)
-slack-cli send "#general" --markdown-text "**bold**"    # Send (standard Markdown, rendered by Slack)
-slack-cli send U123ABCDEF -t "DM by user-id"            # User ID → existing DM auto-resolution
-slack-cli dm U123ABCDEF,U456GHIJKL                       # DM or group DM channel ID (opened if missing)
-slack-cli send "#general" -b @blocks.json -t "fallback" # Block Kit + fallback text
-slack-cli send "#general" -m @meta.json -t "deploy done" # Attach correlation metadata
-echo '{"event_type":"x","event_payload":{}}' | slack-cli send "#general" -t "x" -m -
-slack-cli update "#general" 1234.5678 -t "Edited"       # Update (text/markdown_text/blocks/attachments/metadata)
-slack-cli delete "#general" 1234.5678                   # Delete
-slack-cli schedule "#general" 2026-10-25T09:00:00+09:00 -t "Standup"  # Schedule
-slack-cli scheduled                                     # Messages scheduled with this token
-slack-cli unschedule "#general" Q1298393284             # Cancel a scheduled message
-slack-cli permalink "#general" 1234.5678                # Fetch permalink URL
-slack-cli upload "#general" ./report.pdf --comment "Weekly report"  # Upload a file (--thread, --title, --alt-text)
-slack-cli messages "#general" --limit 15                # List (lean default fields)
-slack-cli messages "#general" --expand reactions --json # Expand fields (JSON)
-slack-cli messages "#general" --oldest 2025-01-01 --latest 2025-01-31
-slack-cli messages "#general" --exclude-bots            # Exclude bot messages
-slack-cli messages "#general" --cursor <next_cursor>    # Next page (next_cursor from JSON output)
-slack-cli thread "#general" 1234.5678                   # Thread
-slack-cli search "why did the deploy date change?"      # Real-time Search
-```
 
-**JSON input** — `--blocks` / `--attachments` / `--metadata` accept three source forms:
-
-| Form | Meaning |
+| Command | What it does |
 |---|---|
-| `-` | Read from stdin (at most one flag per invocation) |
-| `@path.json` | Read from a file |
-| anything else | Inline JSON literal |
+| `send <ch>` | Sends a message. `--thread <ts>` replies in a thread |
+| `update <ch> <ts>` | Edits a message |
+| `delete <ch> <ts>` | Deletes a message |
+| `schedule <ch> <at>` | Schedules a message. The time is `2026-10-25T09:00:00+09:00` or Unix seconds, at most 120 days ahead |
+| `scheduled` | Lists messages scheduled with this token |
+| `unschedule <ch> <id>` | Cancels a scheduled message (until 60 seconds before it posts) |
+| `upload <ch> <path>` | Uploads a file and shares it in a channel |
+| `permalink <ch> <ts>` | Gets the link to a message |
+| `dm <user>[,<user>…]` | Opens a DM or group DM (up to 8 people) and prints its channel ID |
 
-### Reactions
+### Reading and search
+
+| Command | What it does |
+|---|---|
+| `messages <ch>` | Reads a channel's messages |
+| `thread <ch> <ts>` | Reads a thread |
+| `search <query>` | Searches the whole workspace (needs a user token) |
+| `search --capabilities` | Reports whether semantic search is available |
+| `users <query>` | Finds users by name or email. By ID: `--id U1,U2` |
+| `channels <query>` | Finds channels by name. By ID: `--id C1,C2` |
+| `members <ch>` | Lists a channel's members |
+| `emoji` | Lists custom emoji. `--query` filters them |
+
+### Reactions, pins and bookmarks
+
+| Add | Remove | List |
+|---|---|---|
+| `react <ch> <ts> <emoji>` | `unreact <ch> <ts> <emoji>` | `reactions <ch> <ts>` |
+| `pin <ch> <ts>` | `unpin <ch> <ts>` | `pins <ch>` |
+| `bookmark <ch> <title> <url>` | `unbookmark <ch> <id>` | `bookmarks <ch>` |
+
+### Events
+
+| Command | What it does |
+|---|---|
+| `watch` | Prints matching events as they happen. Stores nothing |
+| `daemon run`, `daemon status`, `daemon stop` | Runs the daemon, shows its state, stops it |
+| `events pull` | Reads events not yet acknowledged |
+| `events ack --through <seq>` | Marks everything up to `<seq>` as handled |
+| `events stats`, `events prune`, `events path` | Shows the log's state, applies retention now, shows its location |
+
+### Management
+
+| Command | What it does |
+|---|---|
+| `auth login`, `auth logout` | Logs in; logs out and revokes the token |
+| `auth status` | Shows when tokens expire. `--verify` asks Slack whether they still work |
+| `auth profiles`, `auth use <name>` | Lists stored profiles; switches the active one |
+| `auth scopes` | Prints the scopes to register on your Slack app |
+| `cache refresh`, `cache stats`, `cache path` | Downloads the name cache again; shows its state and location |
+| `config show`, `config edit`, `config path` | Shows, edits and locates the configuration |
+| `self update` | Replaces the CLI with the latest release. `--check` only reports |
+
+## Usage
+
+### Naming a channel
+
+| Value | What it names |
+|---|---|
+| `#general`, `general` | The channel with exactly that name (case-insensitive) |
+| `C…`, `G…`, `D…` | The conversation with that ID |
+| `U…`, `W…` | The DM already open with that user. If there is none, open it with `dm` first |
+
+### Writing messages
+
 ```bash
-slack-cli react "#general" 1234.5678 thumbsup     # Add
-slack-cli unreact "#general" 1234.5678 thumbsup   # Remove
-slack-cli reactions "#general" 1234.5678          # List
+slack-cli send "#general" -t "Announcement"
+slack-cli send "#general" --markdown-text "A **bold** announcement"
+slack-cli send "#general" -b @blocks.json -t "Text for the notification"
+slack-cli send "#general" --thread 1234.5678 -t "Reply in a thread"
+slack-cli upload "#general" ./report.pdf --comment "Weekly report"
 ```
 
-### Pins & Bookmarks
-```bash
-slack-cli pin "#general" 1234.5678                # Pin
-slack-cli unpin "#general" 1234.5678              # Unpin
-slack-cli pins "#general"                         # List pins
+| Body option | Format | Good to know |
+|---|---|---|
+| `-t`, `--text` | Slack mrkdwn | Over about 4,000 characters it may become several messages; it is cut at 40,000 |
+| `--markdown-text` | Standard Markdown | At most 12,000 characters. Not with `-t` or `-b` |
+| `-b`, `--blocks` | Block Kit JSON | A `-t` given with it shows in the notification |
+| `-a`, `--attachments` | Attachments JSON (legacy) | Use `-b` for anything new |
+| `-m`, `--metadata` | `{event_type, event_payload}` JSON | Goes with a body option. Not for `schedule` |
 
-slack-cli bookmark "#general" "Wiki" "https://..."  # Add bookmark
-slack-cli bookmarks "#general"                      # List bookmarks
-```
+JSON options take `@file`, `-` (stdin, one per command) or a JSON string.
 
-### Search & Query
-```bash
-slack-cli users "john" --limit 10                 # Search users
-slack-cli users --id U123,U456                    # Lookup by IDs
-slack-cli users "john" --expand avatar,title      # Include extra fields
-slack-cli channels "dev"                          # Search channels
-slack-cli channels --id C123,C456                 # Lookup by IDs
-slack-cli channels "dev" --expand topic,purpose   # Include extra fields
-slack-cli members "#dev-team"                     # List members
-slack-cli emoji --query "party"                   # Search custom emoji
-```
+> [!WARNING]
+> If the profile has no bot token, messages go out **under your own name**, with no bot badge.
 
-### Auth, Cache & Config
-```bash
-slack-cli auth login                              # Log into a workspace (PKCE by default at a terminal)
-slack-cli auth login --method static --user-token xoxp-...  # Paste an existing token
-slack-cli auth scopes                             # Scopes to register on your app
-slack-cli auth profiles                           # List stored profiles
-slack-cli auth status --verify                    # Inspect active profile + auth.test
-slack-cli auth use work                           # Switch active profile
-slack-cli auth logout                             # Remove the active profile
+> [!NOTE]
+> When a text becomes several messages, `ts` in `send --json` is the last one and `split_message_timestamps` holds every `ts`. Delete or edit each of them.
 
-slack-cli --profile work users "john"             # Use a different profile for one call
-
-slack-cli cache stats                             # Cache status
-slack-cli cache refresh                           # Refresh cache
-slack-cli config show                             # Show config
-```
-
----
-
-## Installation
-
-### Automated Install (Recommended)
-```bash
-curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/install.sh | bash
-```
-
-The installation and removal scripts require Bash and Perl with core `Fcntl`. Prebuilt downloads also need curl, tar and a SHA-256 tool (`sha256sum` or `shasum`). Installation and removal for the same user are serialized by the same kernel lock.
-
-`install.sh` downloads the prebuilt GitHub Release binary, verifies its SHA-256 checksum (plus the sigstore signature when `cosign` is installed), and installs it to `~/.local/bin/slack-cli`. On Linux it auto-detects glibc vs musl. The same run can install the Claude Code skill into `~/.claude/skills/slack-workspace`, so no repository checkout is required. The skill comes from the installed binary's release tag, or the matching checkout when building from source. If no matching skill is available, the existing installation is kept. When the installed skill is newer, the installer asks before downgrading it, and a run without a terminal (`curl | bash`) keeps it. Before replacement, the entire previous skill directory is preserved outside `~/.claude/skills`, including user-added files, and its path is printed. A failed backup leaves the existing skill unchanged. Existing paths are preserved even when `SKILL.md` is missing or the path is a file or broken symlink.
+### Reading messages
 
 ```bash
-# Install a specific release
-curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/install.sh | SLACK_CLI_VERSION=v0.5.0 bash
-
-# Install somewhere else (default: ~/.local/bin)
-curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/install.sh | INSTALL_DIR="$HOME/bin" bash
-
-# Uninstall (noninteractive default removes only the binary and keeps skill/config)
-curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/uninstall.sh | bash
-
-# Remove the skill and the config directory too (every login, the cache and unread events)
-curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/uninstall.sh | bash -s -- --yes
+slack-cli messages "#general" --oldest 2026-12-01 --latest 2026-12-08   # 1 to 7 December
+slack-cli messages "#general" --expand reactions,permalink --json
+slack-cli messages "#general" --cursor <next_cursor> --json             # next page
+slack-cli thread "#general" 1234.5678 --json
 ```
 
-`uninstall.sh` decides each part with `--remove-skill`/`--keep-skill`, `--backup-skill`/`--no-backup-skill` and `--remove-config`/`--keep-config`; `-y`/`--yes` removes everything without asking. Removing the config directory deletes every profile in `auth.json`, the cache and the event store, and unread events cannot be fetched from Slack again. A skill backup made by the same run lives in that directory and goes with it.
+- **Pages** — 15 messages by default. `--json` prints `{messages, next_cursor}`; keep passing `--cursor` until `next_cursor` is `null`.
+- **Thread order** — pages start from the latest replies. Collect them all, then sort by `ts`.
+- **Dates** — `YYYY-MM-DD` means midnight in the system time zone, and the `--latest` time itself is excluded.
+- **Fields** — the default output is small. `--expand` adds reactions, blocks, edits and more. Text output gains only `date` and `user_name`.
+- **Empty `text`** — the message only shares a file. Look in `files`.
 
-### Cargo (Git)
+### Search
+
 ```bash
-cargo install --locked --git https://github.com/junyeong-ai/slack-cli
+slack-cli search "why did the deploy date change?"
+slack-cli search "deploy" --channel "#release" --after 2026-12-01
+slack-cli search "outage" --modifiers "from:@alice has:pin" --sort timestamp
 ```
 
-### Build from Source
-```bash
-git clone https://github.com/junyeong-ai/slack-cli && cd slack-cli
-cargo build --release --locked   # rust-toolchain.toml selects the 1.100.1 toolchain
-```
+- **Scope** — bot messages, archived channels and deleted users are left out. Add them with `--include-bots`, `--include-archived` and `--include-deleted-users`.
+- **Content** — messages by default. Widen it with `--content-types messages,files,channels,users`.
+- **Order** — `--sort timestamp` finds keyword matches only, so the results can differ, not just their order.
 
-**Requirements**: Rust 1.100.1+ (rustup).
+`users` and `channels` also leave out bots and archived channels when you search by name. An exact ID finds them.
 
----
+### Exit codes and errors
+
+| Code | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | General error |
+| `2` | Wrong usage (plain text, even with `--json`) |
+| `3` | Authentication error |
+| `4` | Rate limited |
+
+When a `--json` command fails, the last line of stderr is `{"error": {"code", "message"}}`. If Slack refused the request, `code` is Slack's own error name, such as `channel_not_found`.
 
 ## Authentication
 
-`slack-cli` stores tokens in `auth.json` (mode `0600` inside a `0700` directory on Unix; on Windows it relies on the default `%APPDATA%` ACL), keyed by named workspace profiles. `config.toml` never contains user or bot tokens. The empty `auth.json.lock` beside it is the lock file that serialises concurrent invocations; it holds no content.
-
-The scopes are derived from the Slack methods the CLI calls, so you can always read the current list off the binary itself:
-
-```bash
-slack-cli auth scopes          # Scopes to register on your Slack app
-```
-
-### Method 1 — PKCE OAuth (browser flow, recommended)
+| | Browser login (PKCE) | Pasted token (static) |
+|---|---|---|
+| **Best for** | Using your own account | CI, bots, or a token you already have |
+| **You need** | The app's client ID | An `xoxp-` or `xoxb-` token |
+| **Bot token** | Not available | Can be registered alongside |
+| **Expiry** | 12-hour tokens, renewed automatically. Log in again after 30 days without use | Never renewed automatically |
 
 ```bash
-slack-cli auth login --method pkce --client-id <client-id>
-# Or via env
-SLACK_CLI_CLIENT_ID=<client-id> slack-cli auth login --method pkce
+slack-cli auth login --client-id <client-id>   # browser
+slack-cli auth login --method static           # asks for the tokens without showing them
 ```
 
-`auth login` briefly binds a callback server on `127.0.0.1:53682` (`--port` to change it), opens the Slack authorization page in your browser, and exchanges the code for a user token. The port has to match the Redirect URL registered on the app exactly. The browser opens only when the command is run from a terminal; anywhere else — a script, CI — the URL is printed instead, which `--no-browser` also forces. PKCE is the default at a terminal; anywhere else, pass `--method pkce`. One-time setup:
+Outside a terminal, pass tokens with `--user-token` and `--bot-token`, or use `--method pkce` and open the printed URL yourself.
 
-1. Create an app at [api.slack.com/apps](https://api.slack.com/apps)
-2. **OAuth & Permissions** → add the User Token Scopes below
-3. **OAuth & Permissions** → Redirect URLs → register `http://127.0.0.1:53682/callback`
-4. **OAuth & Permissions** → enable PKCE, then copy the client id from **Basic Information**
+### Prepare a Slack app
 
-> Enabling PKCE marks the app a public client and cannot be undone without contacting Slack support. Slack routes a PKCE app's loopback redirect as a desktop redirect: it **cannot carry bot scopes**, and the tokens it issues **always rotate every 12 hours**. The CLI renews them from the refresh token (see [Token rotation](#token-rotation)).
+1. Create an app at [api.slack.com/apps](https://api.slack.com/apps).
+2. Under **OAuth & Permissions**, add the scopes below to User Token Scopes.
+3. On the same page, register `http://127.0.0.1:53682/callback` under Redirect URLs. `--port` changes the port.
+4. On the same page, enable PKCE, then copy the client ID from **Basic Information**.
 
-**User Token Scopes** (full feature set):
+> [!WARNING]
+> Once enabled, PKCE cannot be turned off without contacting Slack support.
+
+<details>
+<summary><b>User Token Scopes</b></summary>
 
 <!-- scopes:user -->
 ```
@@ -209,21 +229,10 @@ search:read.users  users:read  users:read.email
 ```
 <!-- /scopes:user -->
 
-You do not have to register them all. List any scope your app or workspace does not allow in `[auth].exclude_scopes`; login then succeeds, and only the commands that need that scope are unavailable.
+</details>
 
-### Method 2 — Paste an existing token (static)
-
-When you already have an `xoxp-` / `xoxb-` token:
-
-```bash
-slack-cli auth login --method static --user-token xoxp-your-token
-# Register a bot token alongside it
-slack-cli auth login --method static --user-token xoxp-... --bot-token xoxb-...
-```
-
-The token is validated via `auth.test` before the profile is persisted. Pasted tokens are stored without expiry or refresh metadata and are not renewed. Replace a token if Slack expires or revokes it.
-
-**Bot Token Scopes** (when registering a bot token with `--bot-token`):
+<details>
+<summary><b>Bot Token Scopes</b> (when you also use a bot token)</summary>
 
 <!-- scopes:bot -->
 ```
@@ -236,387 +245,185 @@ search:read.public  users:read  users:read.email
 ```
 <!-- /scopes:bot -->
 
-### Token rotation
+</details>
 
-Slack issues an expiry and a refresh token with every PKCE installation, and the CLI renews the pair through `oauth.v2.access` starting two hours before expiry. Renewal runs under a cross-process lock on `auth.json`, so concurrent invocations can never spend a refresh token Slack has already revoked.
+If a scope is not allowed, list it in `exclude_scopes` under [Configuration](#configuration). Only the commands that need it stop working.
 
-Slack expires every refresh token a PKCE app receives 30 days after issuing it. Each renewal brings a new one, so a profile in regular use stays logged in; one left unused for 30 days needs a new `auth login`.
+### Which token is used
 
-```bash
-slack-cli auth status          # Per-token expiry and whether it can be renewed
+```mermaid
+flowchart LR
+    start(["Run a command"]) --> env{"SLACK_USER_TOKEN or<br/>SLACK_BOT_TOKEN set?"}
+    env -->|"yes"| envtoken["Token from the environment"]
+    env -->|"no"| flag{"--profile or<br/>SLACK_PROFILE set?"}
+    flag -->|"yes"| named["That profile"]
+    flag -->|"no"| active["Active profile"]
 ```
 
-### Managing profiles
+When a profile holds both tokens, commands that write use the bot token and search uses the user token. Tokens are stored only in `auth.json`, and each profile has its own cache and events.
 
-```bash
-slack-cli auth profiles                  # List
-slack-cli auth status --verify           # Active profile + auth.test
-slack-cli auth use work                  # Switch active
-slack-cli --profile work users "john"    # Use a different profile for one call
-slack-cli auth logout                    # Remove active
-slack-cli auth logout --all              # Remove every profile
-```
+## Configuration
 
-`--profile NAME` is a global flag — position-independent. A login saves its profile under that name, or by default under the workspace name lowercased with `-` between words (`Acme Inc.` → `acme-inc`), and refuses a name another workspace's profile already holds.
+`slack-cli config path` shows where the file is and `slack-cli config edit` opens it. Without a file, the defaults apply.
 
-`SLACK_USER_TOKEN` and `SLACK_BOT_TOKEN` take precedence even with `--profile`. Unset both to use a stored profile. `SLACK_APP_TOKEN` applies independently.
+| Setting | Change it when |
+|---|---|
+| `[auth] client_id` | You do not want to pass `--client-id` at every login |
+| `[auth] exclude_scopes` | The app or workspace does not allow a scope. A single refused scope fails the whole login |
+| `[cache] channel_types` | DMs or group DMs should be in the name cache too |
+| `[output] *_fields` | You want other fields by default |
+| `[connection] app_distribution` | Your app is distributed to other workspaces outside the Marketplace: set `commercial_external`. Slack limits such an app to 15 messages a call and one call a minute |
+| `[connection] timeout_seconds` | You upload large files |
+| `[events]` | You use [Real-time Events](#real-time-events) |
 
-`auth status --verify --json` inspects the stored profile. A verification failure appears in `verified.error` even when the report exits `0`; with no stored profiles, the response is `{profiles: []}`. It does not verify environment-token overrides.
-
-Static login validates every supplied user/bot token and requires the same workspace. Logout targets the authorizations selected at invocation; a concurrent new login is preserved.
-
-Caches are isolated by profile authorization; logging in again starts a fresh cache, while token rotation keeps it. Environment credentials use separate caches. `--data-dir` selects the root containing these caches; `cache path` prints the selected database. Older shared caches are not imported. A successful empty response clears the previous snapshot and is cached normally.
-
----
-
-## Updating
-
-```bash
-slack-cli self update            # replace with the latest release (prompts first)
-slack-cli self update --check    # report whether a newer version exists
-slack-cli self update --yes      # skip the prompt (required off a terminal and under --json)
-slack-cli self update --force    # reinstall even if the selected version is already installed
-slack-cli self update --version 0.9.0   # install a specific release
-```
-
-It downloads the executable the release publishes beside the archive and
-**always verifies its SHA-256**. When `cosign` is installed it also verifies the
-sigstore signature, pinned to the release workflow **for that exact tag**, so a
-validly-signed binary lifted from another release and re-uploaded under this
-one's asset names is refused. With cosign installed, a release that publishes no
-signature is refused outright: the checksum is produced by whoever published the
-binary, so on its own it says nothing about origin. Without cosign the download
-rests on its checksum and the command says so.
-
-The replacement is staged in the destination directory and renamed into place,
-so a failure part-way through never leaves a half-written binary.
-
-This works where the binary lives somewhere you can write, such as
-`~/.local/bin`. For a system-wide install, re-run `install.sh` instead.
-
-Releases publish the bare executable from v0.9.0 onward, so naming an earlier
-release with `--version` is refused with a message saying the asset is absent.
-Use `install.sh` to move to one of those.
-
----
-
-## Config file
-
-`config.toml` (user preferences; it never holds user or bot tokens — `auth.json` owns those). The location follows the platform convention — `$XDG_CONFIG_HOME/slack-cli` or `~/.config/slack-cli` on Linux/macOS, `%APPDATA%\slack-cli` on Windows. Run `slack-cli config path` for the resolved path.
+<details>
+<summary><b>Every setting and its default</b></summary>
 
 ```toml
 [auth]
-client_id = "1234.5678"        # the app a browser login authorizes against (= --client-id)
-exclude_scopes = []            # scopes the workspace will not grant (see below)
+client_id = "1234.5678"          # no default
+exclude_scopes = []
 
 [cache]
-ttl_users_hours = 168          # 1 week
+ttl_users_hours = 168
 ttl_channels_hours = 168
-refresh_threshold_percent = 10 # Warn as stale after 10% of TTL
-channel_types = ["public_channel", "private_channel"]
-                               # Conversation types to cache. A type the token may not list
-                               # (e.g. private_channel without groups:read) is skipped, and
-                               # `cache refresh` reports it.
-                               # Allowed: public_channel, private_channel, mpim, im
-# data_path = "~/other/place"   # where the cache lives (default: cache/ under the config dir)
+refresh_threshold_percent = 10   # reported as stale after 10% of the TTL
+channel_types = ["public_channel", "private_channel"]   # + mpim, im
+# data_path = "~/other/place"    # default: cache/ in the config directory
 
-[output]
+[output]                         # allowed values: the same as each command's --expand
 users_fields    = ["id", "name", "real_name", "email"]
 channels_fields = ["id", "name", "type", "members"]
 messages_fields = ["ts", "user", "bot_id", "username", "text", "thread_ts", "reply_count", "subtype", "files", "metadata"]
-                               # Allowed: the same names as each command's --expand
-
-# Unknown keys are rejected (not silently ignored). Stale keys from prior
-# versions (`user_token`, `bot_token`, `max_idle_per_host`,
-# `pool_idle_timeout_seconds`) surface as explicit errors — remove them.
 
 [connection]
 api_base_url = "https://slack.com/api"
 rate_limit_per_minute = 20
-app_distribution = "marketplace_or_internal"
+app_distribution = "marketplace_or_internal"   # or commercial_external
 timeout_seconds = 30
 
-[retry]
-max_attempts = 3               # attempts on 429, the first request included (Retry-After takes precedence)
-initial_delay_ms = 1000        # first backoff when no Retry-After header
+[retry]                          # for rate limits (429). Retry-After wins when Slack sends it
+max_attempts = 3                 # including the first request
+initial_delay_ms = 1000
 max_delay_ms = 60000
 exponential_base = 2.0
 
 [events]
-mode = "spool"                 # stream | spool | archive — how long an event is kept
-store_body = false             # false stores references only (no text, no raw payload)
-store_raw = false              # true carries Slack's own payload on the event (for writing rules)
-retention_days = 7             # the archive window, and the safety cap on a spool
-buffer = 1024                  # in-flight queue depth
-on_overflow = "drop_oldest"    # drop_oldest | drop_newest (a drop is always counted)
-max_bytes = 268435456          # ceiling on the log's live data (256MiB, minimum 1MiB)
-backfill = true                # recover what a disconnect missed
-backfill_max_channels = 20     # how many channels one recovery may read
-backfill_max_age_hours = 24    # how far back a read may reach (an older cursor reads from here, with a warning)
-# data_path = "~/other/place"   # where the event store lives (default: events/ under the config dir)
+mode = "spool"                   # stream | spool | archive
+store_body = false               # true also stores the text
+store_raw = false                # true also carries Slack's own payload (for writing rules)
+retention_days = 7
+max_bytes = 268435456            # log size limit (256 MiB)
+buffer = 1024                    # queue of events waiting to be handled
+on_overflow = "drop_oldest"      # or drop_newest
+backfill = true                  # recover missed messages on reconnect
+backfill_max_channels = 20
+backfill_max_age_hours = 24
+# data_path = "~/other/place"    # default: events/ in the config directory
 
-[[events.sink]]
+[[events.sink]]                  # without one: a single stdout sink
 name = "agent"
-type = "stdout"                # stdout | exec | http
-                               # exec/http push; `events pull` pulls.
-                               # Using both delivers every event twice.
-# command = ["my-agent"]       # exec: program and arguments; the event JSON arrives on stdin
-                               # one process per event; stdout/stderr are discarded, a non-zero exit counts as a failure
-# url = "http://127.0.0.1:8080/slack"  # http: where to POST the event JSON
-# timeout_seconds = 30         # one delivery's time limit (delivery is serial)
+type = "stdout"                  # stdout | exec | http
+# command = ["my-agent"]         # exec: runs once per event, JSON on stdin
+# url = "http://127.0.0.1:8080"  # http: POSTs the JSON
+timeout_seconds = 30
 
-[[events.rule]]
+[[events.rule]]                  # without one: only messages that mention you
 name = "mention"
 on = ["message"]
 mentions_me = true
-# sinks = ["agent"]            # sinks that receive a match (default: every sink)
 
 [[events.rule]]
 name = "watched-thread"
 on = ["message", "reaction_added", "reaction_removed"]
-subscribe_emoji = "eyes"       # follow replies in threads I reacted to with :eyes:
+subscribe_emoji = "eyes"
 ```
 
-`app_distribution` follows Slack's `conversations.history` and `conversations.replies` rate limits. An app you create for your own workspace, as in [Authentication](#authentication), is an internal app and keeps the default `marketplace_or_internal`. Set `commercial_external` for an app distributed to other workspaces outside the Slack Marketplace: Slack serves those 15 messages a call and one call a minute, and the CLI then requests no more than that.
-
-`[auth]` resolves as **command-line flag > environment variable > `config.toml`**. Recording `client_id` here spares every `auth login` a flag or an environment variable.
-
-`exclude_scopes` leaves scopes out of the authorization request for an app or workspace that will not grant them. Slack approves a scope set as a whole, so one scope the app cannot register fails the whole login. Every entry must be a scope the CLI would otherwise ask for; anything else is refused when the config loads. `auth scopes` prints the effective list, so what you register on the Slack app is what the login requests.
-
-A command that needs an excluded scope is refused by Slack, and the CLI names the scope: `Slack API error: missing_scope. bookmarks.list needs bookmarks:read; the token in use was not granted it`.
+</details>
 
 ### Environment variables
 
+A `.env` in the working directory, or in the nearest parent that has one, is read too.
+
 | Variable | Purpose |
 |---|---|
-| `SLACK_USER_TOKEN` | Bypass stored profiles and use this token directly (CI / headless) |
-| `SLACK_BOT_TOKEN` | Same, bot token |
-| `SLACK_APP_TOKEN` | Current app-level access token (`xapp-` or `xoxe.xapp-`) for Socket Mode; renewed externally when needed. It never displaces a stored user or bot token. Running on `SLACK_USER_TOKEN` or `SLACK_BOT_TOKEN` stores events under an `env` namespace rather than a profile's |
-| `SLACK_PROFILE` | One-shot active profile override (same as global `--profile`) |
-| `SLACK_CLI_CLIENT_ID` | client_id for the browser logins (same as `--client-id`; outranks `config.toml [auth]`) |
-| `RUST_LOG` | Log filter (e.g. `debug`, `slack_cli::cache=debug`). Takes precedence over `--verbose` when set |
-| `NO_COLOR` | When non-empty, logs carry no color. Color is used only when stderr is a terminal |
-| `EDITOR` | Editor `config edit` opens (otherwise `open` on macOS, `notepad` on Windows, `vi` elsewhere) |
-| `SSL_CERT_FILE`, `SSL_CERT_DIR` | (Linux) CA certificate file and directories to trust instead of the system's; if no certificate can be read from them, the bundled Mozilla roots are trusted with a warning |
-| `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY` | Proxy for every connection and the hosts exempt from it, read as curl reads them. Socket Mode tunnels only through an `http://` proxy and refuses any other kind rather than bypassing it |
+| `SLACK_USER_TOKEN` | User token to use instead of a stored profile |
+| `SLACK_BOT_TOKEN` | Bot token to use instead of a stored profile |
+| `SLACK_APP_TOKEN` | App-level token for real-time events |
+| `SLACK_PROFILE` | Profile to use (`--profile` wins) |
+| `SLACK_CLI_CLIENT_ID` | Client ID for browser login (`--client-id` wins) |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY` | Proxy. Real-time events support only an `http://` proxy |
+| `SSL_CERT_FILE`, `SSL_CERT_DIR` | (Linux) CA certificates to trust instead of the system's |
+| `RUST_LOG` | Log filter (e.g. `debug`). Wins over `--verbose` |
+| `NO_COLOR` | Turns log color off |
+| `EDITOR` | Editor that `config edit` opens |
 
-A `.env` file in the working directory, or else the nearest parent directory that has one, supplies any of the above the environment does not set.
+## Real-time Events
 
-Every connection, including Slack, OAuth, release downloads and Socket Mode, trusts the operating system's certificate store, so a root installed there, such as a corporate proxy's, applies to all of them. A Linux system with no CA certificates at all, such as a minimal container, trusts the Mozilla roots built into the binary.
+A Socket Mode daemon receives Slack's events and keeps only those that match your rules.
 
----
-
-## Command Reference
-
-| Command | Description |
-|---------|-------------|
-| `auth login` | Authenticate to a workspace (`--method pkce\|static`) |
-| `auth logout [--all]` | Remove profile (`--keep-remote` skips `auth.revoke`) |
-| `auth status [--verify]` | Profile status with optional token verification |
-| `auth profiles` | List stored profiles |
-| `auth use <name>` | Switch active profile |
-| `auth scopes` | Print the OAuth scopes to register on your Slack app |
-| `users <query>` | Search users |
-| `users --id <ids>` | Lookup by IDs (comma-separated) |
-| `channels <query>` | Search channels |
-| `channels --id <ids>` | Lookup by IDs (comma-separated) |
-| `send <ch> [-t -b -a -m --markdown-text --thread]` | Send a message (≥1 content field required) |
-| `update <ch> <ts> [-t -b -a -m --markdown-text]` | Update a message (≥1 content field required) |
-| `delete <ch> <ts>` | Delete a message |
-| `schedule <ch> <at> [-t -b -a --markdown-text --thread]` | Schedule a message. `<at>` is Unix seconds or RFC 3339 with an offset, at most 120 days ahead; no `--metadata` |
-| `unschedule <ch> <id>` | Cancel a scheduled message (not within 60 seconds of posting) |
-| `scheduled [--channel <ch>]` | Messages scheduled with this token (not those scheduled in the Slack app) |
-| `permalink <ch> <ts>` | Fetch the permalink URL for a message |
-| `upload <ch> <path> [--title --comment --thread --alt-text]` | Upload a file and share it in a channel (shared asynchronously; raise `connection.timeout_seconds` for large files) |
-| `messages <ch>` | List messages |
-| `thread <ch> <ts>` | List thread |
-| `members <ch>` | List members |
-| `dm <users>` | Channel ID of the DM with one user or the group DM with 2–8 (opened if missing, with the token `send` uses) |
-| `search <query>` | Search with the Real-time Search API |
-| `search --capabilities` | Report whether this workspace can search semantically |
-| `react <ch> <ts> <emoji>` | Add reaction |
-| `unreact <ch> <ts> <emoji>` | Remove reaction |
-| `reactions <ch> <ts>` | List reactions |
-| `emoji` | List custom emoji (`--query` matches part of a name, ignoring case) |
-| `pin <ch> <ts>` | Pin message |
-| `unpin <ch> <ts>` | Unpin message |
-| `pins <ch>` | List pins |
-| `bookmark <ch> <title> <url> [--emoji]` | Add bookmark |
-| `unbookmark <ch> <id>` | Remove bookmark |
-| `bookmarks <ch>` | List bookmarks |
-| `watch` | Stream matching events to stdout (stores nothing, ignores configured sinks) |
-| `daemon run` | Run the Socket Mode daemon in the foreground |
-| `daemon status` | Whether a daemon is running (decided by its lock), its last heartbeat and counters |
-| `daemon stop` | Request graceful shutdown of the current profile's daemon |
-| `events pull [--consumer --limit --ack --follow]` | Read events a consumer has not acknowledged (`--consumer` default `default`, `--limit` default 50) |
-| `events ack --through <seq>` | Move a consumer's position forward (`--consumer` default `default`) |
-| `events stats` | Event log size, age and consumer backlogs |
-| `events prune` | Apply the retention policy now |
-| `events path` | Where the daemon keeps its files |
-| `cache stats/refresh/path` | Cache management and the selected database path. `refresh [users\|channels\|all]` prints `{ok, unreadable: [{type, scope}]}` with `--json` |
-| `config show/path/edit` | Config management |
-| `self update` | Replace this binary with the latest release |
-| `self update --check` | Report whether an update exists, changing nothing |
-
-### Common Options
-- `-j`, `--json` — JSON output
-- `--profile <name>` — Use a specific profile for this invocation (env: `SLACK_PROFILE`)
-- `-c`, `--config <path>` — Override the config.toml path. A named file that is absent is an error, not a fall back to defaults
-- `--data-dir <path>` — Root directory containing authorization-specific caches. Use `cache path` for the selected database path
-- `-v`, `--verbose` — Enable debug logs
-
-### users/channels Options
-- `--limit <N>` — Limit results (default: `10`)
-- `--id <ids>` — Lookup by IDs (comma-separated)
-- A query leaves out bot users and archived channels; an exact ID, as the query or through `--id`, returns them
-- `--expand <fields>` — Extra fields beyond the defaults. A name outside the list exits with code `2`
-  - users: `display_name`, `status`, `status_emoji`, `avatar`, `title`, `timezone`, `is_admin`, `is_bot`, `deleted`
-  - channels: `topic`, `purpose`, `created`, `creator`, `is_member`, `is_archived`, `is_private`, `user` (the DM peer's user id)
-
-### send / update Options
-- `-t, --text <TEXT>` — Message text (also used as the notification fallback when blocks are present). Slack may post more than about 4,000 characters as several messages. `send --json` then gives the last one as `ts` and every one, in order, in `split_message_timestamps`, so delete or edit each of them. When Slack cuts a text at 40,000 characters, a warning appears on stderr
-- `--markdown-text <TEXT>` — Standard-markdown body, rendered by Slack (max 12,000 chars). Not combinable with `--text`/`--blocks`
-- `-b, --blocks <SOURCE>` — Block Kit blocks (JSON array). `-` / `@file` / inline
-- `-a, --attachments <SOURCE>` — Legacy attachments (JSON array). Same source vocabulary
-- `-m, --metadata <SOURCE>` — Message metadata `{event_type, event_payload}` (JSON object). Same source vocabulary
-- `--thread <ts>` — (send and schedule) Post as a reply in the given thread
-
-At least one of `text` / `markdown_text` / `blocks` / `attachments` must be provided. Only one flag per invocation may read from stdin (`-`).
-
-### messages/thread Options
-- `--limit <N>` — Limit results (default: `15`). Under `app_distribution = "commercial_external"` Slack's limit caps each call at 15, and calls within one process run at most once a minute. One call returns at most 999 messages for `messages` and 1000 for `thread`; read the rest through `next_cursor`
-- `--cursor <cursor>` — Fetch the next page using `next_cursor` from the previous response
-- `--oldest <date>` — (messages only) Start time (Unix timestamp or YYYY-MM-DD)
-- `--latest <date>` — (messages only) End time (Unix timestamp or YYYY-MM-DD)
-- `--exclude-bots` — Exclude bot messages (messages and thread)
-- `--expand <fields>` — Extra fields beyond the lean default. A name outside the list exits with code `2`. Text output reflects only `date` and `user_name`; the other fields appear under `--json`
-  - Computed: `date`, `user_name`
-  - Response: `blocks`, `attachments`, `reactions`, `edited`, `parent_user_id`, `reply_users`, `reply_users_count`, `latest_reply`, `channel`, `permalink`
-  - `date` is the time `ts` names in the system time zone: `2026-12-02 09:08:41` in text and `2026-12-02T09:08:41+09:00`, with its offset, under `--json`. It is the zone a `YYYY-MM-DD` argument is read in
-
-The lean `messages_fields` default is `ts`, `user`, `bot_id`, `username`, `text`, `thread_ts`, `reply_count`, `subtype`, `files`, `metadata`. `files` carries only `{id, name, title, mimetype, size, mode, permalink}` per shared file, and a message that only shares a file has empty `text`. The default output is intentionally compact so AI agents pay no extra context tax; rich fields are opt-in via `--expand`.
-
-`messages --json` and `thread --json` emit a `{messages: [...], next_cursor}` envelope. When `next_cursor` is not `null`, pass it back via `--cursor` for the next page. For a thread only the first page leads with the parent, `next_cursor` continues toward earlier replies, and `--limit` counts replies. Collect every page, then sort by `ts`.
-
-### Exit Codes & Error Output
-
-| Code | Meaning |
-|---|---|
-| `0` | Success |
-| `1` | Generic error |
-| `2` | Usage error (clap) |
-| `3` | Auth error (inspect credentials, profile selection or permissions as directed) |
-| `4` | Rate limited |
-
-In `--json` mode every stderr line is a JSON object too: log records carry `level` and `fields`, `auth login` announces `{"authorize_url", "browser_opened"}`, and a runtime failure ends with the `{"error": {"code", "message"}}` envelope. Usage errors (exit code `2`) happen at parse time, so they print clap's diagnostic text instead — branch on the exit code alone. `code` is Slack's own error string for API failures (`channel_not_found`, …) and otherwise one of `auth_error` / `rate_limited` / `http_error` / `network_error` / `error`. In `--json` mode stdout carries one JSON document, on a single line when piped and indented on a terminal; event streams use NDJSON.
-
-### search Options
-- `--limit <N>` — Total results to return (1-100, default: `10`. Auto-paginates across 20-result pages.)
-- `--channel <id|name>` — Restrict the search to one channel
-- `--before <date>` — Only results before this time (Unix ts or YYYY-MM-DD)
-- `--after <date>` — Only results after this time
-- `--channel-types <types>` — Conversation types to search (default: `public_channel,private_channel,mpim,im`)
-- `--content-types <types>` — Content types to search: `messages`, `files`, `channels`, `users` (default: `messages`)
-- `--include-context` — Include surrounding context messages (`context_messages` on each message under `--json`)
-- `--include-blocks` — With `--json`, keep Block Kit `blocks` on every message (by default only on messages whose `content` is empty)
-- `--include-bots` — Include bot-authored messages
-- `--include-archived` — Include archived channels
-- `--include-deleted-users` — Include deleted users in results
-- `--modifiers <expr>` — Search modifiers, e.g. `"has:pin from:@alice"`
-- `--no-semantic` — Force keyword-only matching (skip the API's automatic semantic mode)
-- `--capabilities` — Report the workspace's semantic-search availability instead of running a query
-- `--sort <score|timestamp>` — Sort field (default: `score`). `timestamp` changes more than the order: it matches keywords only, so it can find different messages
-- `--sort-dir <asc|desc>` — Sort direction (default: `desc`)
-
----
-
-## Real-time events (Socket Mode)
-
-Opens the WebSocket Slack pushes events down, and forwards only what a rule matches. `conversations.history` can be capped at one request a minute and 15 messages for commercially distributed apps outside the Marketplace, so polling cannot follow more than a channel or two. Event delivery is a separate axis from that limit.
-
-### App setup
-
-1. Turn on **Socket Mode**.
-2. Under **Basic Information → App-Level Tokens**, create a token with the `connections:write` scope. Non-rotating tokens start with `xapp-`; rotating tokens start with `xoxe.xapp-` (see the lifecycle limits below).
-3. Under **Event Subscriptions → Subscribe to events on behalf of users**, add `message.channels`, `message.groups`, `message.im`, `message.mpim`, `reaction_added` and `reaction_removed`. These are **user events**, not bot events — that is what delivers the conversations you can see without inviting a bot to every channel.
-4. Register the token:
-
-```bash
-# Attaches an app-level token to an existing profile (it creates no new one)
-slack-cli auth login --app-token xapp-1-A0000-000-abc
-
-# Or through the environment
-export SLACK_APP_TOKEN=xapp-1-A0000-000-abc
+```mermaid
+flowchart LR
+    slack["Slack"] -->|"Socket Mode"| dedup
+    subgraph daemon["slack-cli daemon run"]
+        dedup["Drop duplicates"] --> rule{"Matches a rule?"}
+        rule -->|"no"| drop["Discard"]
+        rule -->|"yes"| log[("Event log")]
+        log --> sink["Sink"]
+    end
+    log -->|"pull: events pull"| agent["Agent"]
+    sink -->|"push: exec · http"| agent
 ```
 
-The browser login does not create app-level tokens. `connections:write` stays separate from its user/bot scope request.
+### Getting started
 
-`auth login --app-token` stores only non-rotating `xapp-` tokens. Slack also supports [rotating app-level tokens](https://docs.slack.dev/authentication/tokens/#rotating-app-level-tokens), whose access tokens expire after 12 hours. The CLI does not store or renew their refresh credentials: supply a current access token through `SLACK_APP_TOKEN`, manage renewal externally and restart the daemon with the replacement. Changing the environment does not update an already-running process.
+1. Turn on **Socket Mode** in your Slack app.
+2. Under **Basic Information → App-Level Tokens**, create a token with the `connections:write` scope.
+3. Under **Event Subscriptions → Subscribe to events on behalf of users**, add `message.channels`, `message.groups`, `message.im`, `message.mpim`, `reaction_added` and `reaction_removed`. These are not bot events, so no channel needs a bot invited.
+4. Register the token and run.
 
 ```bash
-slack-cli watch                     # foreground. Stores nothing, and goes to stdout rather than the configured sinks
-slack-cli watch --json | my-agent   # NDJSON stream
-slack-cli daemon run                # long-lived, under launchd or systemd
-slack-cli daemon status
+slack-cli auth login --app-token xapp-...   # adds it to the current profile
+slack-cli watch                             # see events right away
+slack-cli daemon run                        # keep running, under launchd or systemd
 ```
 
-A stdout sink timeout or write failure disables stdout delivery for the process. An in-flight write may finish late; restart the process to resume stdout. Other sinks and the retained log continue processing. Read retained events with `events pull`.
+`watch` and `daemon run` cannot run at the same time for one profile. The CLI does not store or renew `xoxe.xapp-` tokens, which change every 12 hours: renew them yourself, pass the new one in `SLACK_APP_TOKEN` and restart the daemon.
 
-`config path`, `cache path` and `events path` return `{"path": "..."}` with `--json`.
+### Choosing how to receive
 
-### Retention modes
+Use **only one**. With both, every event arrives twice.
 
-`events.mode` decides **how long** an event is kept and `events.store_body` decides **how much** of it. Cursors, thread subscriptions and deduplication keys live in a separate state database in every mode, and none of them holds anything anyone said.
-
-| Mode | What reaches the disk | Delivery guarantee |
+| | pull (recommended) | push |
 |---|---|---|
-| `stream` | Nothing (beyond the state database) | Best-effort — an event that arrives while the consumer is down is gone |
-| `spool` | Until acknowledged, within `retention_days` and `max_bytes` | Replay while retained |
-| `archive` | Within `retention_days` and `max_bytes` | Replay while retained |
+| **How** | Read with `events pull`, mark with `events ack` | An `exec` or `http` sink calls you at once |
+| **If the agent was down** | Resumes, within the retention period | Those events are lost |
+| **If handling fails** | Reads unacknowledged events again | Never retried |
+| **Needs** | `mode` set to `spool` or `archive` | `[[events.sink]]` |
 
-With `store_body = false` the log becomes an index of references — channel, ts, author, which rule matched. Fetch the body with `slack-cli thread` when it is actually needed, and Slack stays the only copy.
+### Connecting an agent
 
-In `stream` mode `events pull` fails with the reason rather than returning an empty result that looks like a quiet workspace.
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant C as slack-cli
+    participant S as Slack
+    A->>C: events pull --consumer agent --json
+    C-->>A: events (seq 41, 42)
+    A->>C: send (reply to 41)
+    C->>S: post the message
+    A->>C: events ack --through 41
+    Note over A,C: Stop before the ack and 41 arrives again
+```
 
-The first `events pull` registers its consumer, even on an empty log. Reuse a stable name: spool pruning waits for every registered consumer to acknowledge, while age and size limits still apply.
+The same event can arrive twice, so record the `id` of each handled event to avoid replying twice. Keep using one consumer name (`--consumer`): a new name reads every remaining event from the start.
 
-### Upgrading event storage from v0.15 and earlier
-
-Stop the old daemon through its service manager and finish or export pending
-events with the old binary before upgrading. Older directories do not record a
-verified owner and are preserved without being imported. New stores start with
-fresh consumers and thread subscriptions; react again to subscribe. The new
-store is reused when the same profile logs in as the same workspace/user.
-
-### Rules
-
-Rules are configuration, not code, and a wrong one is refused when the config loads. So is a rule with no condition at all, which would forward the entire workspace.
-
-- `mentions_me` — messages that name you
-- `keywords` — case-insensitive substrings
-- `from_users` — specific authors
-- `channels` — an allowlist of conversation IDs, not names (`slack-cli channels <name>` prints them)
-- `subscribe_emoji` — **your own** reaction subscribes that message's thread, and every later reply matches. Removing the reaction unsubscribes. The emoji is the subscribe button.
-
-`channels` applies first, and any one of the other conditions is enough to match. `on` defaults to `["message"]`. With no rules defined, a `mentions_me` rule named `mention` applies, and with no sinks defined, a `stdout` sink does.
-
-`include_own_messages = false` excludes messages from both authenticated human and bot actors, while other bots remain eligible. Mentions and subscription reactions use the primary user. It defaults to `false`: an assistant that answers its own messages is a loop.
-
-### Wiring it to an agent
-
-Events arrive as one JSON object per line under the `slack-cli.event/1` schema. There are two ways to receive them, and you want **one of them** — using both delivers every event twice.
-
-- **push** — an `exec` or `http` sink calls the agent the moment a rule matches. Lowest latency, but **not the guaranteed path**: a failure is counted and never retried, because retrying inline would stall every event behind it. Whatever arrived while the agent was down is gone.
-- **pull** — `events pull` reads from a cursor, so an agent that restarts resumes where it stopped. Needs `mode` set to `spool` or `archive`.
-
-Push redelivery preserves the original `id` and `seq` while the event remains in the log. Rows removed by retention limits and stream mode retain no historical identity.
-
-Replying needs no new protocol — it is the CLI you already have:
+<details>
+<summary><b>Example: reply in the thread of every message a person wrote</b></summary>
 
 ```bash
 set -euo pipefail
-# What someone wrote: plain, with a file, or a thread reply also sent to the
-# channel. Edits, deletions, reactions and channel notices match rules too.
+# Only plain messages, shared files, replies also sent to the channel, and /me.
 written='.kind == "message" and ((.subtype // "") | IN("", "file_share", "thread_broadcast", "me_message"))'
 batch=$(slack-cli events pull --consumer agent --limit 20 --json)
 while IFS= read -r event; do
@@ -635,55 +442,95 @@ while IFS= read -r event; do
 done <<<"$batch"
 ```
 
-Acknowledge each event only after successful processing. `--metadata` identifies the source event; it does not automatically prevent duplicate sends. Consumers must record completed event IDs and reconcile earlier sends before retrying. A crash after sending but before acknowledgement, or a lost response, can cause redelivery.
+</details>
 
-> **Warning**: a message sent with a user token goes out **under your own name**, with no bot badge. Send automatically with a bot token, or have the agent DM you a draft and send it yourself.
+> [!WARNING]
+> Send automatic replies with a bot token. Sent with a user token, they look as if you wrote them yourself.
 
-### Limits
+### Retention
 
-- Socket Mode **does not replay** what a disconnect missed. Recovery reads `conversations.history` for channels and `conversations.replies` for subscribed threads, and only for channels a rule cares about, bounded by a count. The age bound clamps where a read *starts* rather than excluding a channel: an older cursor is read from the horizon, and the stretch before it is reported. Reaction events can be read back by neither, so subscription changes made during a disconnect are lost.
-- An **edit or deletion made during a disconnect is not recovered**. `conversations.history` returns an edited message under its original ts, which collapses onto the original the daemon already saw. That is the floor of a ts-keyed recovery model, not a bug in it.
-- A subscribed thread is re-read **from where it was last followed**. Without that cursor every reconnect would read the thread from its first message, and once the deduplication layers lapsed it would deliver the whole thread again.
-- Recovery is bounded by `backfill_max_channels` and five history pages per channel. Interrupted or incomplete reads retain their checkpoint for the next recovery pass; subscribed threads advance only through processed replies. The age bound can still exclude older messages. Persistent storage failures stop the daemon so a restart can resume recovery.
-- Event stores are isolated by API endpoint, profile name, workspace and user. Re-login and token rotation for the same owner preserve the store; a different owner gets a separate store. Environment credentials are verified once per credential set, then local reads use the saved nonsecret identity binding. A new credential set requires Slack access before its first local read. Use `events path` to inspect the selected store.
-- Delivery is **serial**. One task owns the whole pipeline, which is what makes the deduplication gate race-free and what keeps a consumer seeing events in arrival order. A slow sink holds the pipeline, and the bounded queue in front of it absorbs — that is, discards — the pressure.
-- The app-level token and the user token are registered separately, and Slack never checks they belong to the same workspace. A payload not authorized for this installation is discarded and reported. The judgement reads `authorizations`, not the top-level `team_id` — in a Slack Connect channel that field names the partner org, so judging on it would drop everything they say.
-- Slack **splits** an app's events across its open connections, so two daemons on one app each see half. The lock allows one daemon per profile only: one app token registered under two differently named profiles, or run on two machines, still splits. Give each daemon its own Slack app.
-- An emoji subscription has to land on the **thread's first message** (or a top-level one). Reacting to a reply subscribes a thread rooted at that reply.
-- A Socket Mode app cannot be listed in the public Slack Marketplace (org-wide distribution is fine).
-- `watch` and `daemon run` cannot run at once for the same profile. They share cursors, thread subscriptions and deduplication keys, so only one holds the lock.
+| `mode` | How long events stay in the log |
+|---|---|
+| `spool` | Until every consumer acknowledges them (the default) |
+| `archive` | For `retention_days` |
+| `stream` | Not stored. `events pull` does not work |
+
+Both `spool` and `archive` delete events past `retention_days` (7 days) and `max_bytes` (256 MiB). By default (`store_body = false`) the log holds only references such as channel, `ts` and author. Read the text with `slack-cli thread`, or set `store_body = true`.
+
+### Rules
+
+| Condition | Events it matches |
+|---|---|
+| `mentions_me` | Messages that mention you |
+| `keywords` | Messages containing a word (case-insensitive) |
+| `from_users` | Messages from the listed users |
+| `subscribe_emoji` | Later replies in a thread you reacted to with this emoji. Removing it stops them |
+| `channels` | Conversation IDs the conditions above apply to. Names do not work |
+
+`channels` narrows the scope; any one of the other conditions is enough to match. Your own messages match only with `include_own_messages = true`. A rule with `subscribe_emoji` needs `message`, `reaction_added` and `reaction_removed` in `on`.
+
+### Limits to know
+
+| Situation | Result | What to do |
+|---|---|---|
+| Two daemons use the same Slack app | Slack **splits** the events, and each gets only a part | Create one app per daemon |
+| The connection drops | Channel messages and subscribed thread replies are recovered for the last 24 hours in up to 20 channels. Reactions, edits and deletions are lost | Adjust the range with the `backfill_*` settings |
+| A sink is slow | Events are dropped once the queue (`buffer`) is full | Check `daemon status`, and use pull |
+| A sink cannot write to stdout | The daemon stops writing to stdout | Restart the daemon, and read the rest with `events pull` |
+| The subscribe emoji is on a reply | That thread is not subscribed | Put it on the thread's first message |
+
+## Install and Update
+
+| Environment | How |
+|---|---|
+| macOS, Linux | Run the install script below. It needs curl and Perl |
+| Windows | Download the [latest zip](https://github.com/junyeong-ai/slack-cli/releases/latest/download/slack-cli-x86_64-pc-windows-msvc.zip) and put `slack-cli.exe` on your PATH |
+| From source | Run the `cargo install` below with Rust 1.100.1 or later |
+
+```bash
+# Install. Run it again to update both the CLI and the skill
+curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/install.sh | bash
+
+# Choose a version or a location (default: ~/.local/bin)
+curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/install.sh |
+    SLACK_CLI_VERSION=v0.23.1 INSTALL_DIR="$HOME/bin" bash
+
+# Update the CLI only
+slack-cli self update
+
+# Build from source
+cargo install --locked --git https://github.com/junyeong-ai/slack-cli
+```
+
+- **Verification** — the SHA-256 of every download is checked, and its signature too when `cosign` is installed.
+- **Skill** — installed to `~/.claude/skills/slack-workspace`. The previous skill is kept in `skill-backups/` in the config directory.
+
+### Uninstall
+
+```bash
+# Remove only the CLI
+curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/uninstall.sh | bash
+
+# Remove the skill and the configuration too
+curl -fsSL https://raw.githubusercontent.com/junyeong-ai/slack-cli/main/scripts/uninstall.sh |
+    bash -s -- --yes
+```
+
+> [!CAUTION]
+> `--yes` deletes every login, the cache, skill backups and events you have not read. Slack will not send unread events again.
 
 ## Troubleshooting
 
-### Refresh Cache
-```bash
-# Refresh user and channel snapshots for the current authorization
-slack-cli cache refresh
-# Actual DB location, including --data-dir or [cache].data_path
-slack-cli cache path
-```
-
-### Permission Errors
-Check token scopes → Reinstall to Workspace → Re-run `slack-cli auth login` to pick up the new scopes
-
-### Debug
-```bash
-RUST_LOG=debug slack-cli users "john"
-```
-
----
+| Symptom | Fix |
+|---|---|
+| A new channel or user is not found | Run `slack-cli cache refresh` |
+| The error says `missing_scope` | Add the scope to the app and run `slack-cli auth login` again |
+| The login expired | Run `slack-cli auth login` again |
+| The `--profile` you gave is ignored | Unset `SLACK_USER_TOKEN` and `SLACK_BOT_TOKEN`. Check `.env` too |
+| The cause is unclear | Add `-v` and read the debug logs |
 
 ## Support
 
 - [GitHub Issues](https://github.com/junyeong-ai/slack-cli/issues)
+- [Changelog](CHANGELOG.md)
 - [Developer Guide](CLAUDE.md)
-
----
-
-<div align="center">
-
-**English** | **[한국어](README.md)**
-
-Made with Rust
-
-</div>
