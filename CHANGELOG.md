@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The bundled `slack-workspace` skill holds only what `slack-cli help` does not say, and points to the help for commands and flags. It opens with the rules for posting, editing and deleting, says that a new consumer name reads every stored event again, and pre-approves `slack-cli help`. The example loop that answered every collected event with a fixed text is gone.
+
 ## [0.23.0] - 2026-12-02
 
 ### Changed
