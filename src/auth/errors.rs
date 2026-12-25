@@ -105,8 +105,16 @@ pub enum AuthError {
         source: serde_json::Error,
     },
 
-    #[error("auth store schema version {found} is not supported (expected {expected})")]
-    UnsupportedSchema { found: u32, expected: u32 },
+    #[error(
+        "auth store at {path} has schema version {found}, and this slack-cli reads only \
+         {expected}. Use the slack-cli version that wrote it, or move the file away and run \
+         `slack-cli auth login`"
+    )]
+    UnsupportedSchema {
+        path: PathBuf,
+        found: u32,
+        expected: u32,
+    },
 
     #[error("OAuth flow failed")]
     OAuth(#[from] OAuthError),

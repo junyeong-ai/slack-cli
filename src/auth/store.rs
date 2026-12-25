@@ -5,7 +5,6 @@ use serde::Deserialize;
 use tempfile::NamedTempFile;
 
 use super::errors::AuthError;
-use super::migrate;
 use super::state::{AuthState, SCHEMA_VERSION};
 
 const LOCK_SUFFIX: &str = ".lock";
@@ -13,13 +12,6 @@ const LOCK_SUFFIX: &str = ".lock";
 pub struct AuthStore {
     path: PathBuf,
     lock_path: PathBuf,
-}
-
-pub struct LoadedState {
-    pub state: AuthState,
-    /// Set when the file on disk used an older schema and the returned state
-    /// is the upgraded form, which the caller should persist.
-    pub upgraded: bool,
 }
 
 /// Holds the cross-process lock on the store for as long as it is alive.
@@ -87,12 +79,9 @@ impl AuthStore {
         Ok(guard)
     }
 
-    pub fn read(&self) -> Result<LoadedState, AuthError> {
+    pub fn read(&self) -> Result<AuthState, AuthError> {
         if !self.path.exists() {
-            return Ok(LoadedState {
-                state: AuthState::default(),
-                upgraded: false,
-            });
+            return Ok(AuthState::default());
         }
 
         restrict_file(&self.path)?;
@@ -105,20 +94,14 @@ impl AuthStore {
         let probe: VersionProbe =
             serde_json::from_slice(&bytes).map_err(|source| self.parse_error(source))?;
 
-        match probe.version {
-            SCHEMA_VERSION => Ok(LoadedState {
-                state: serde_json::from_slice(&bytes).map_err(|source| self.parse_error(source))?,
-                upgraded: false,
-            }),
-            1 => Ok(LoadedState {
-                state: migrate::from_v1(&bytes).map_err(|source| self.parse_error(source))?,
-                upgraded: true,
-            }),
-            found => Err(AuthError::UnsupportedSchema {
-                found,
+        if probe.version != SCHEMA_VERSION {
+            return Err(AuthError::UnsupportedSchema {
+                path: self.path.clone(),
+                found: probe.version,
                 expected: SCHEMA_VERSION,
-            }),
+            });
         }
+        serde_json::from_slice(&bytes).map_err(|source| self.parse_error(source))
     }
 
     /// Replaces the store. Taking the guard by reference is what keeps the

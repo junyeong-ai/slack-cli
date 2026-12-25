@@ -7,7 +7,6 @@ pub(crate) mod env;
 pub(crate) mod errors;
 pub(crate) mod login;
 pub(crate) mod method;
-pub(crate) mod migrate;
 pub(crate) mod policy;
 pub(crate) mod profile;
 pub(crate) mod secret;

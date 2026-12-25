@@ -1,6 +1,6 @@
 //! Integration tests for the credential lifecycle the `Authenticator` owns:
-//! when a rotating token is renewed, when it is left alone, what reaches disk
-//! afterwards, and how a store written by an older schema is carried forward.
+//! when a rotating token is renewed, when it is left alone, and what reaches
+//! disk afterwards.
 
 use jiff::{SignedDuration, Timestamp};
 use secrecy::ExposeSecret;
@@ -249,42 +249,6 @@ async fn a_refusal_from_slack_is_reported_against_the_profile() {
     );
 }
 
-#[tokio::test]
-async fn a_schema_1_store_is_carried_forward_on_first_open() {
-    let server = MockServer::start().await;
-    let store = Store::with(json!({
-        "version": 1,
-        "active_profile": "acme",
-        "profiles": {
-            "acme": {
-                "method": "pkce",
-                "workspace": {"team_id": "T01", "team_name": "Acme", "user_id": "U01"},
-                "tokens": {"user": "xoxp-legacy", "bot": "xoxb-legacy"},
-                "scopes": ["users:read", "chat:write"],
-                "client_id": "123.456",
-                "authorized_at": "2026-01-01T00:00:00Z"
-            }
-        }
-    }));
-
-    let auth = store.authenticator(server.uri()).await;
-    let (token, _) = auth.token_for(TokenPolicy::UserRequired).await.unwrap();
-    assert_eq!(token.expose_secret(), "xoxp-legacy");
-
-    let saved = store.read();
-    assert_eq!(saved["version"], 2);
-    let profile = &saved["profiles"]["acme"];
-    assert_eq!(profile["tokens"]["user"]["token"], "xoxp-legacy");
-    assert_eq!(
-        profile["tokens"]["user"]["scopes"],
-        json!(["users:read", "chat:write"])
-    );
-    assert_eq!(profile["tokens"]["bot"]["token"], "xoxb-legacy");
-    assert_eq!(profile["client"]["id"], "123.456");
-    assert!(profile.get("client_id").is_none());
-    assert!(profile.get("scopes").is_none());
-}
-
 /// Slack revokes a refresh token the moment it is used, so two invocations
 /// racing to renew the same credential must not both spend it. The store lock
 /// serialises them and the loser re-reads the successor the winner wrote.
@@ -364,38 +328,6 @@ async fn a_named_profile_renews_before_its_token_is_handed_out() {
         .await
         .unwrap();
     assert_eq!(token.expose_secret(), "xoxe.xoxp-renewed");
-}
-
-/// Opening an already-migrated store must not rewrite it: the upgrade write
-/// belongs to the process that actually performs the upgrade, and only while
-/// it holds the lock.
-#[tokio::test]
-async fn a_second_open_leaves_an_already_migrated_store_untouched() {
-    let server = MockServer::start().await;
-    let store = Store::with(json!({
-        "version": 1,
-        "active_profile": "acme",
-        "profiles": {
-            "acme": {
-                "method": "static",
-                "workspace": {"team_id": "T01", "team_name": "Acme"},
-                "tokens": {"user": "xoxp-legacy"},
-                "scopes": [],
-                "authorized_at": "2026-01-01T00:00:00Z"
-            }
-        }
-    }));
-
-    let _first = store.authenticator(server.uri()).await;
-    let migrated = std::fs::read(&store.path).unwrap();
-    assert_eq!(store.read()["version"], 2);
-
-    let _second = store.authenticator(server.uri()).await;
-    assert_eq!(
-        std::fs::read(&store.path).unwrap(),
-        migrated,
-        "a second open rewrote a store that was already at the current schema"
-    );
 }
 
 #[tokio::test]

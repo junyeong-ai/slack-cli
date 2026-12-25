@@ -41,18 +41,7 @@ pub struct Authenticator {
 impl Authenticator {
     pub async fn load(opts: AuthLoadOptions) -> Result<Self, AuthError> {
         let store = AuthStore::new(opts.store_path);
-        let mut loaded = store.read()?;
-        if loaded.upgraded {
-            let guard = store.lock().await?;
-            // Re-read now that the lock is held. A sibling process may have
-            // migrated and then written a profile in the interval; its state
-            // supersedes the snapshot taken before the lock, and writing that
-            // snapshot would erase the sibling's work.
-            loaded = store.read()?;
-            if loaded.upgraded {
-                store.write(&guard, &loaded.state)?;
-            }
-        }
+        let state = store.read()?;
 
         let http = crate::net::http_client_builder()
             .timeout(RENEWAL_TIMEOUT)
@@ -61,10 +50,10 @@ impl Authenticator {
 
         let explicit_profile = opts
             .explicit_profile
-            .or_else(|| loaded.state.active_profile.clone());
+            .or_else(|| state.active_profile.clone());
         Ok(Self {
             store,
-            state: RwLock::new(loaded.state),
+            state: RwLock::new(state),
             overrides: opts.overrides,
             explicit_profile,
             exchange: TokenExchange {
@@ -196,7 +185,7 @@ impl Authenticator {
         expected: &Profile,
     ) -> Result<Secret, AuthError> {
         let guard = self.store.lock().await?;
-        let mut state = self.store.read()?.state;
+        let mut state = self.store.read()?;
         if state
             .profiles
             .get(name)
@@ -409,7 +398,7 @@ impl Authenticator {
         apply: impl FnOnce(&mut AuthState) -> Result<T, AuthError>,
     ) -> Result<T, AuthError> {
         let guard = self.store.lock().await?;
-        let mut state = self.store.read()?.state;
+        let mut state = self.store.read()?;
         let outcome = apply(&mut state)?;
         self.store.write(&guard, &state)?;
         *self.state.write().await = state;
@@ -457,7 +446,7 @@ impl Authenticator {
     ) -> Result<Secret, AuthError> {
         let profile = {
             let _guard = self.store.lock().await?;
-            let state = self.store.read()?.state;
+            let state = self.store.read()?;
             state
                 .profiles
                 .get(name)
