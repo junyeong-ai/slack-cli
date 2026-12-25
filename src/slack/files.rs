@@ -1,10 +1,13 @@
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use tempfile::NamedTempFile;
+use tokio::io::AsyncWriteExt;
 
 use super::core::SlackCore;
+use super::error::SlackApiError;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UploadedFile {
@@ -21,6 +24,15 @@ pub struct UploadOptions {
     pub initial_comment: Option<String>,
     pub thread_ts: Option<String>,
     pub alt_txt: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DownloadedFile {
+    pub id: String,
+    pub path: PathBuf,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mimetype: Option<String>,
+    pub size: u64,
 }
 
 pub struct SlackFileClient {
@@ -114,5 +126,87 @@ impl SlackFileClient {
             .into_iter()
             .next()
             .context("files.completeUploadExternal returned no file")
+    }
+
+    /// Saves a file Slack hosts to `output`, or under its own name in the
+    /// current directory. An existing file is never replaced, and a download
+    /// that fails leaves nothing behind.
+    pub async fn download(&self, id: &str, output: Option<&Path>) -> Result<DownloadedFile> {
+        let (response, token) = self
+            .core
+            .api_call_with_token("files.info", json!({ "file": id }))
+            .await?;
+        let file = &response["file"];
+        let url = file["url_private_download"]
+            .as_str()
+            .or_else(|| file["url_private"].as_str())
+            .with_context(|| format!("Slack offers no contents to download for {id}"))?;
+
+        let path = match output {
+            Some(path) => path.to_owned(),
+            None => PathBuf::from(local_name(id, file["name"].as_str())),
+        };
+        if tokio::fs::try_exists(&path).await? {
+            anyhow::bail!(
+                "{} already exists; choose another path with --output",
+                path.display()
+            );
+        }
+
+        let mut contents = self.core.fetch_file(url, &token).await?;
+        let directory = match path.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent,
+            _ => Path::new("."),
+        };
+        let staged = NamedTempFile::new_in(directory)
+            .with_context(|| format!("failed to write to {}", directory.display()))?;
+        let mut writer = tokio::fs::File::from_std(staged.reopen()?);
+        let mut size = 0;
+        while let Some(chunk) = contents
+            .chunk()
+            .await
+            .map_err(|source| SlackApiError::Transport { source })?
+        {
+            writer.write_all(&chunk).await?;
+            size += chunk.len() as u64;
+        }
+        writer.flush().await?;
+        staged
+            .persist_noclobber(&path)
+            .with_context(|| format!("failed to save {}", path.display()))?;
+
+        Ok(DownloadedFile {
+            id: id.to_owned(),
+            path,
+            mimetype: file["mimetype"].as_str().map(ToOwned::to_owned),
+            size,
+        })
+    }
+}
+
+/// The name to save a file under. Whoever shared the file chose its name, so
+/// only the last path component counts, and the ID stands in for a name
+/// without one.
+fn local_name<'a>(id: &'a str, name: Option<&'a str>) -> &'a std::ffi::OsStr {
+    name.and_then(|name| Path::new(name).file_name())
+        .unwrap_or(id.as_ref())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shared_name_cannot_leave_the_directory_it_is_saved_in() {
+        for (name, expected) in [
+            (Some("report.pdf"), "report.pdf"),
+            (Some("../../.ssh/authorized_keys"), "authorized_keys"),
+            (Some("/etc/hosts"), "hosts"),
+            (Some(".."), "F1"),
+            (Some(""), "F1"),
+            (None, "F1"),
+        ] {
+            assert_eq!(local_name("F1", name), expected, "{name:?}");
+        }
     }
 }

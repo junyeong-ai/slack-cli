@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `download <file>` saves a file shared in Slack, by the ID that `messages`, `thread` and `search` print. Until now a report or a screenshot in a thread could be listed but not read. It never replaces an existing file, and sends the token to no host but Slack's. Needs `files:read`: register it on the Slack app before the next `auth login`, or list it in `[auth].exclude_scopes`.
 - `search --json` gives each message the `thread_ts` of the thread it belongs to, ready for `thread` and `send --thread`, and a thread's parent its `reply_count`. Slack names the thread only inside `permalink`, so a reply could not be told from a message outside any thread.
 
 ### Changed

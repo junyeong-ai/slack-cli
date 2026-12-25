@@ -63,6 +63,7 @@ slack-cli search "why did the deploy date change?"
 | `scheduled` | Lists messages scheduled with this token |
 | `unschedule <ch> <id>` | Cancels a scheduled message (until 60 seconds before it posts) |
 | `upload <ch> <path>` | Uploads a file and shares it in a channel |
+| `download <file>` | Saves a shared file. `--output <path>` says where |
 | `permalink <ch> <ts>` | Gets the link to a message |
 | `dm <user>[,<user>…]` | Opens a DM or group DM (up to 8 people) and prints its channel ID |
 
@@ -158,7 +159,7 @@ slack-cli thread "#general" 1234.5678 --json
 - **Thread order** — pages start from the latest replies. Collect them all, then sort by `ts`.
 - **Dates** — `YYYY-MM-DD` means midnight in the system time zone, and the `--latest` time itself is excluded.
 - **Fields** — the default output is small. `--expand` adds reactions, blocks, edits and more. Text output gains only `date` and `user_name`.
-- **Empty `text`** — the message only shares a file. Look in `files`.
+- **Empty `text`** — the message only shares a file. Pass the `id` in its `files` to `download` to get the contents.
 
 ### Search
 
@@ -220,12 +221,12 @@ Outside a terminal, pass tokens with `--user-token` and `--bot-token`, or use `-
 <!-- scopes:user -->
 ```
 bookmarks:read  bookmarks:write  channels:history  channels:read
-chat:write  emoji:read  files:write  groups:history
-groups:read  im:history  im:read  im:write
-mpim:history  mpim:read  mpim:write  pins:read
-pins:write  reactions:read  reactions:write  search:read.files
-search:read.im  search:read.mpim  search:read.private  search:read.public
-search:read.users  users:read  users:read.email
+chat:write  emoji:read  files:read  files:write
+groups:history  groups:read  im:history  im:read
+im:write  mpim:history  mpim:read  mpim:write
+pins:read  pins:write  reactions:read  reactions:write
+search:read.files  search:read.im  search:read.mpim  search:read.private
+search:read.public  search:read.users  users:read  users:read.email
 ```
 <!-- /scopes:user -->
 
@@ -237,11 +238,11 @@ search:read.users  users:read  users:read.email
 <!-- scopes:bot -->
 ```
 bookmarks:read  bookmarks:write  channels:history  channels:read
-chat:write  emoji:read  files:write  groups:history
-groups:read  im:history  im:read  im:write
-metadata.message:read  mpim:history  mpim:read  mpim:write
-pins:read  pins:write  reactions:read  reactions:write
-search:read.public  users:read  users:read.email
+chat:write  emoji:read  files:read  files:write
+groups:history  groups:read  im:history  im:read
+im:write  metadata.message:read  mpim:history  mpim:read
+mpim:write  pins:read  pins:write  reactions:read
+reactions:write  search:read.public  users:read  users:read.email
 ```
 <!-- /scopes:bot -->
 
@@ -270,7 +271,7 @@ When a profile holds both tokens, commands that write use the bot token and sear
 | `[cache] channel_types` | DMs or group DMs should be in the name cache too |
 | `[output] *_fields` | You want other fields by default |
 | `[connection] app_distribution` | Your app is distributed to other workspaces outside the Marketplace: set `commercial_external`. Slack limits such an app to 15 messages a call and one call a minute |
-| `[connection] timeout_seconds` | You upload large files |
+| `[connection] timeout_seconds` | You upload or download large files |
 | `[events]` | You use [Real-time Events](#real-time-events) |
 
 <details>

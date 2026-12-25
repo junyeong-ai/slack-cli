@@ -113,6 +113,7 @@ const CONVERSATIONS: MethodScopes =
 const DIRECTORY: MethodScopes = MethodScopes::shared(&["users:read", "users:read.email"]);
 const WRITE_MESSAGES: MethodScopes = MethodScopes::shared(&["chat:write"]);
 const OPEN_DIRECT_MESSAGES: MethodScopes = MethodScopes::shared(&["im:write", "mpim:write"]);
+const READ_FILES: MethodScopes = MethodScopes::shared(&["files:read"]);
 const WRITE_FILES: MethodScopes = MethodScopes::shared(&["files:write"]);
 const READ_REACTIONS: MethodScopes = MethodScopes::shared(&["reactions:read"]);
 const WRITE_REACTIONS: MethodScopes = MethodScopes::shared(&["reactions:write"]);
@@ -262,6 +263,16 @@ pub const API_METHODS: &[(&str, ApiConfig)] = &[
             token_policy: TokenPolicy::BotPreferred,
             rate_policy: rate(100, None),
             scopes: UNSCOPED,
+        },
+    ),
+    (
+        // The same token policy as the conversation reads that name the file.
+        "files.info",
+        ApiConfig {
+            encoding: RequestEncoding::Query,
+            token_policy: TokenPolicy::UserPreferred,
+            rate_policy: rate(100, None),
+            scopes: READ_FILES,
         },
     ),
     (

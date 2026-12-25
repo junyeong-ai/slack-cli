@@ -199,6 +199,20 @@ pub enum Command {
         alt_text: Option<String>,
     },
 
+    #[command(
+        about = "Save a file shared in Slack",
+        long_about = "Save a file shared in Slack. It keeps its own name, in the current directory, \
+                      unless --output says otherwise, and never replaces an existing file. A \
+                      canvas is saved as HTML. A large file needs `connection.timeout_seconds` \
+                      long enough to receive it."
+    )]
+    Download {
+        #[arg(help = "File ID: `id` in a message's `files`, `file_id` in a search result")]
+        file: String,
+        #[arg(long, short, help = "Path to save it at")]
+        output: Option<PathBuf>,
+    },
+
     #[command(about = "Get the permalink URL for a message")]
     Permalink { channel: String, ts: String },
 

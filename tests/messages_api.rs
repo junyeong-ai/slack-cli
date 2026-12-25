@@ -12,7 +12,9 @@ use serde_json::{Value, json};
 use slack_cli::auth::{AuthLoadOptions, Authenticator, EnvOverrides};
 use slack_cli::config::Config;
 use slack_cli::slack::{MessageMetadata, MessagePayload, SlackClient, UploadOptions};
-use wiremock::matchers::{body_partial_json, body_string_contains, method, path, query_param};
+use wiremock::matchers::{
+    body_partial_json, body_string_contains, header, method, path, query_param,
+};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 fn secret(value: &str) -> SecretString {
@@ -1018,4 +1020,84 @@ async fn installation_identities_reject_credentials_from_different_workspaces() 
             .downcast_ref::<slack_cli::auth::AuthError>(),
         Some(slack_cli::auth::AuthError::WorkspaceMismatch { .. })
     ));
+}
+
+async fn serve_file(server: &MockServer, url: String) {
+    Mock::given(path("/files.info"))
+        .and(query_param("file", "F1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "ok": true,
+            "file": {
+                "id": "F1",
+                "name": "report.pdf",
+                "mimetype": "application/pdf",
+                "url_private": url,
+            },
+        })))
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn download_saves_the_contents_and_never_replaces_a_file() {
+    let server = MockServer::start().await;
+    serve_file(&server, format!("{}/files-pri/report.pdf", server.uri())).await;
+    Mock::given(path("/files-pri/report.pdf"))
+        .and(header("authorization", "Bearer xoxp-test-user"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"contents"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let (client, _store) = test_client(&server).await;
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("saved.pdf");
+
+    let saved = client.files.download("F1", Some(&output)).await.unwrap();
+    assert_eq!(saved.path, output);
+    assert_eq!(saved.size, 8);
+    assert_eq!(std::fs::read(&output).unwrap(), b"contents");
+
+    std::fs::write(&output, "edited").unwrap();
+    let err = client
+        .files
+        .download("F1", Some(&output))
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("already exists"), "{err:#}");
+    assert_eq!(std::fs::read(&output).unwrap(), b"edited");
+}
+
+/// An app picks the URL of a file it registers from elsewhere, so following
+/// that URL, or a redirect to one, would hand the token to any host.
+#[tokio::test]
+async fn download_sends_the_token_to_no_host_but_slack() {
+    let elsewhere = MockServer::start().await;
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"not slack"))
+        .expect(0)
+        .mount(&elsewhere)
+        .await;
+
+    for redirected in [false, true] {
+        let server = MockServer::start().await;
+        let url = if redirected {
+            Mock::given(path("/files-pri/report.pdf"))
+                .respond_with(ResponseTemplate::new(302).insert_header("location", elsewhere.uri()))
+                .mount(&server)
+                .await;
+            format!("{}/files-pri/report.pdf", server.uri())
+        } else {
+            format!("{}/report.pdf", elsewhere.uri())
+        };
+        serve_file(&server, url).await;
+        let (client, _store) = test_client(&server).await;
+        let dir = tempfile::tempdir().unwrap();
+
+        client
+            .files
+            .download("F1", Some(&dir.path().join("saved.pdf")))
+            .await
+            .unwrap_err();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
 }

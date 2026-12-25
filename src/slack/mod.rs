@@ -23,7 +23,7 @@ pub use channels::ChannelDirectory;
 pub use client::SlackClient;
 pub use emoji::CustomEmoji;
 pub use error::SlackApiError;
-pub use files::{UploadOptions, UploadedFile};
+pub use files::{DownloadedFile, UploadOptions, UploadedFile};
 pub use messages::{
     MessagePayload, MessageResponse, ScheduleResponse, ScheduledMessage, SendResponse,
 };

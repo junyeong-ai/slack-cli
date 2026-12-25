@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::time::Instant;
 use tracing::warn;
+use url::Url;
 
 use crate::auth::secret::Secret;
 use crate::auth::{Authenticator, TokenKind};
@@ -77,6 +78,8 @@ impl RateGate {
 const HTTP_POOL_MAX_IDLE_PER_HOST: usize = 10;
 const HTTP_POOL_IDLE_TIMEOUT_SECONDS: u64 = 90;
 const IM_PAGE_SIZE: u32 = 200;
+/// Where Slack serves the files it hosts.
+const FILE_HOST: &str = "files.slack.com";
 
 /// A conversation resolved for a method, with the credential that resolved
 /// it. A user ID becomes that user's existing DM for this credential, and
@@ -96,7 +99,10 @@ pub struct SlackCore {
 
 impl SlackCore {
     pub fn new(config: Config, auth: Arc<Authenticator>) -> Result<Self> {
+        // Every request carries a token and Slack answers each one directly, so
+        // a redirect is a failure to report rather than an address to trust.
         let http = crate::net::http_client_builder()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(config.connection.timeout_seconds))
             .pool_max_idle_per_host(HTTP_POOL_MAX_IDLE_PER_HOST)
             .pool_idle_timeout(Duration::from_secs(HTTP_POOL_IDLE_TIMEOUT_SECONDS))
@@ -132,16 +138,29 @@ impl SlackCore {
     }
 
     pub async fn api_call(&self, method: &str, params: Value) -> Result<Value> {
+        let (response, _) = self.api_call_with_token(method, params).await?;
+        Ok(response)
+    }
+
+    /// Calls `method` and returns the token it used, for a follow-up request
+    /// that must act as the same actor.
+    pub(crate) async fn api_call_with_token(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> Result<(Value, Secret)> {
         let api_config = lookup_config(method)?;
         let (token, kind) = self.auth.token_for(api_config.token_policy).await?;
-        self.dispatch(
-            method,
-            api_config,
-            params,
-            token.expose_secret(),
-            Some(kind),
-        )
-        .await
+        let response = self
+            .dispatch(
+                method,
+                api_config,
+                params,
+                token.expose_secret(),
+                Some(kind),
+            )
+            .await?;
+        Ok((response, token))
     }
 
     pub(crate) async fn api_call_in_conversation(
@@ -258,6 +277,41 @@ impl SlackCore {
             .into());
         }
         Ok(())
+    }
+
+    /// Requests a file's contents with the token that may read it.
+    ///
+    /// An app chooses the URL of a file it registers from elsewhere, so the
+    /// token goes only to Slack's file host, or to the server `api_base_url`
+    /// names, which every other call already sends it to.
+    pub(crate) async fn fetch_file(&self, url: &str, token: &Secret) -> Result<reqwest::Response> {
+        let url = Url::parse(url).context("Slack returned an invalid file URL")?;
+        let api_base = Url::parse(&self.config.connection.api_base_url)
+            .context("connection.api_base_url is not a URL")?;
+        let slack_hosted = url.scheme() == "https" && url.host_str() == Some(FILE_HOST);
+        if !slack_hosted && url.origin() != api_base.origin() {
+            anyhow::bail!(
+                "the file is stored outside Slack, at {url}; the Slack token is not sent there"
+            );
+        }
+
+        let response = self
+            .http
+            .get(url)
+            .bearer_auth(token.expose_secret())
+            .send()
+            .await
+            .map_err(|source| SlackApiError::Transport { source })?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(SlackApiError::Http {
+                method: "file download".to_string(),
+                status,
+                body: String::new(),
+            }
+            .into());
+        }
+        Ok(response)
     }
 
     pub async fn api_call_with(&self, method: &str, params: Value, token: &str) -> Result<Value> {

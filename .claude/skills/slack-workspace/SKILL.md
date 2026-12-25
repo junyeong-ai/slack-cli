@@ -2,7 +2,7 @@
 name: slack-workspace
 metadata:
   version: "0.23.1"
-description: Searches, reads and posts Slack messages with the slack-cli command — channel history, threads, workspace search, users and channels, DMs, scheduled messages, file uploads, reactions, pins, bookmarks, and events collected by its Socket Mode daemon. Use when a task involves Slack, such as finding or summarizing a discussion, replying in a thread, posting, editing, deleting or scheduling a message, sending a DM, sharing a file, looking up a person or channel, or handling mentions.
+description: Searches, reads and posts Slack messages with the slack-cli command — channel history, threads, workspace search, users and channels, DMs, scheduled messages, files, reactions, pins, bookmarks, and events collected by its Socket Mode daemon. Use when a task involves Slack, such as finding or summarizing a discussion, replying in a thread, posting, editing, deleting or scheduling a message, sending a DM, sharing or reading a file, looking up a person or channel, or handling mentions.
 allowed-tools: Bash(slack-cli help *), Bash(slack-cli users *), Bash(slack-cli channels *), Bash(slack-cli members *), Bash(slack-cli messages *), Bash(slack-cli thread *), Bash(slack-cli search *), Bash(slack-cli permalink *), Bash(slack-cli reactions *), Bash(slack-cli pins *), Bash(slack-cli bookmarks *), Bash(slack-cli emoji *), Bash(slack-cli scheduled *), Bash(slack-cli events pull *), Bash(slack-cli events ack *), Bash(slack-cli events stats *), Bash(slack-cli daemon status *), Bash(slack-cli cache *), Bash(slack-cli auth status *), Bash(slack-cli auth profiles *), Bash(slack-cli auth scopes *), Bash(jq *)
 ---
 
@@ -26,6 +26,7 @@ Prefer `--markdown-text`: it takes standard Markdown, up to 12,000 characters, a
 
 - `messages` and `thread` return `{messages, next_cursor}`. Follow `--cursor` until `next_cursor` is `null`, then sort by `ts`: `thread` pages run from the latest replies back to earlier ones.
 - **A missing field is not an empty one.** Reactions, blocks, attachments and edits appear only with `--expand reactions,blocks,attachments,edited`. A message with empty `text` carries its content in `files`, `blocks` or `attachments`.
+- `download <file ID> --output <path>` saves a shared file so that you can read it. Without `--output` it lands in the working directory, which may be a repository.
 - A date means local midnight, and `--latest` and `--before` exclude it: day D is `--oldest D --latest <D+1>`.
 - **Write a `search` query as a question or a sentence** to match by meaning. A few bare keywords find only messages that contain all of them, so a synonym is missed.
 - `search` returns `{messages, files, channels, users}`. Its messages use `message_ts`, `content`, `channel_id` and `author_user_id` instead of `ts`, `text`, `channel` and `user`. One with a `thread_ts` is part of a thread: read the thread before you rely on the message, and reply with that `thread_ts`. Archived channels, deleted users and most bot posts are left out unless an `--include-…` flag admits them.

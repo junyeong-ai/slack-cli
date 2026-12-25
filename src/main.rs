@@ -343,6 +343,15 @@ async fn run(cli: Cli) -> Result<()> {
             }
         }
 
+        Command::Download { file, output } => {
+            let saved = slack.files.download(&file, output.as_deref()).await?;
+            if cli.json {
+                format::print_json(&saved)?;
+            } else {
+                outln!("✓ Saved {}", saved.path.display())?;
+            }
+        }
+
         Command::Permalink { channel, ts } => {
             let id = resolve_channel(&channel, &slack, &cache, cli.json).await?;
             let link = slack.messages.permalink(&id, &ts).await?;

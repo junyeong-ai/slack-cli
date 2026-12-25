@@ -63,6 +63,7 @@ slack-cli search "배포 일정이 바뀐 이유는?"
 | `scheduled` | 이 토큰으로 예약한 메시지를 봅니다 |
 | `unschedule <ch> <id>` | 예약을 취소합니다 (게시 60초 전까지) |
 | `upload <ch> <path>` | 파일을 올려 채널에 공유합니다 |
+| `download <file>` | 공유된 파일을 받아 저장합니다. `--output <path>`로 위치를 정합니다 |
 | `permalink <ch> <ts>` | 메시지 링크를 얻습니다 |
 | `dm <user>[,<user>…]` | DM이나 그룹 DM(최대 8명)을 열고 채널 ID를 얻습니다 |
 
@@ -158,7 +159,7 @@ slack-cli thread "#general" 1234.5678 --json
 - **스레드 순서** — 최근 답글부터 페이지가 나옵니다. 모두 모은 뒤 `ts`로 정렬하세요.
 - **날짜** — `YYYY-MM-DD`는 시스템 시간대의 자정이고, `--latest`로 준 시각은 포함하지 않습니다.
 - **필드** — 기본 출력은 가볍습니다. 반응, 블록, 수정 여부 등은 `--expand`로 추가합니다. 텍스트 출력에는 `date`와 `user_name`만 더해집니다.
-- **빈 `text`** — 파일만 올린 메시지입니다. 내용은 `files`에 있습니다.
+- **빈 `text`** — 파일만 올린 메시지입니다. `files`의 `id`를 `download`에 넣으면 내용을 받습니다.
 
 ### 검색
 
@@ -220,12 +221,12 @@ slack-cli auth login --method static           # 토큰을 물어보고, 입력�
 <!-- scopes:user -->
 ```
 bookmarks:read  bookmarks:write  channels:history  channels:read
-chat:write  emoji:read  files:write  groups:history
-groups:read  im:history  im:read  im:write
-mpim:history  mpim:read  mpim:write  pins:read
-pins:write  reactions:read  reactions:write  search:read.files
-search:read.im  search:read.mpim  search:read.private  search:read.public
-search:read.users  users:read  users:read.email
+chat:write  emoji:read  files:read  files:write
+groups:history  groups:read  im:history  im:read
+im:write  mpim:history  mpim:read  mpim:write
+pins:read  pins:write  reactions:read  reactions:write
+search:read.files  search:read.im  search:read.mpim  search:read.private
+search:read.public  search:read.users  users:read  users:read.email
 ```
 <!-- /scopes:user -->
 
@@ -237,11 +238,11 @@ search:read.users  users:read  users:read.email
 <!-- scopes:bot -->
 ```
 bookmarks:read  bookmarks:write  channels:history  channels:read
-chat:write  emoji:read  files:write  groups:history
-groups:read  im:history  im:read  im:write
-metadata.message:read  mpim:history  mpim:read  mpim:write
-pins:read  pins:write  reactions:read  reactions:write
-search:read.public  users:read  users:read.email
+chat:write  emoji:read  files:read  files:write
+groups:history  groups:read  im:history  im:read
+im:write  metadata.message:read  mpim:history  mpim:read
+mpim:write  pins:read  pins:write  reactions:read
+reactions:write  search:read.public  users:read  users:read.email
 ```
 <!-- /scopes:bot -->
 
@@ -270,7 +271,7 @@ search:read.public  users:read  users:read.email
 | `[cache] channel_types` | DM이나 그룹 DM도 이름 캐시에 넣을 때 |
 | `[output] *_fields` | 기본으로 출력할 필드를 바꿀 때 |
 | `[connection] app_distribution` | Marketplace 밖에서 다른 워크스페이스에 배포한 앱일 때 `commercial_external`. Slack이 호출당 15건, 분당 1회로 제한합니다 |
-| `[connection] timeout_seconds` | 큰 파일을 올릴 때 |
+| `[connection] timeout_seconds` | 큰 파일을 올리거나 받을 때 |
 | `[events]` | [실시간 이벤트](#실시간-이벤트)를 쓸 때 |
 
 <details>
