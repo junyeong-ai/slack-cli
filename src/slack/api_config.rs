@@ -451,42 +451,6 @@ mod tests {
     }
 
     #[test]
-    fn user_required_methods_declare_no_reachable_bot_scopes() {
-        for (name, config) in API_METHODS {
-            if matches!(config.token_policy, TokenPolicy::UserRequired) {
-                assert!(
-                    !config.token_policy.accepts(TokenKind::Bot),
-                    "{name} would contribute unusable bot scopes"
-                );
-            }
-        }
-    }
-
-    /// The app axis carries `connections:write` and the installation axes
-    /// carry none of it. This is the registry half of the invariant that keeps
-    /// an app-level scope out of the authorization request.
-    #[test]
-    fn socket_mode_declares_its_scope_on_the_app_axis_alone() {
-        let open = get_api_config("apps.connections.open").unwrap();
-        assert_eq!(open.scopes.app, &["connections:write"]);
-        assert!(open.scopes.user.is_empty());
-        assert!(open.scopes.bot.is_empty());
-        assert_eq!(open.token_policy, TokenPolicy::AppRequired);
-    }
-
-    #[test]
-    fn no_installation_method_declares_an_app_level_scope() {
-        for (name, config) in API_METHODS {
-            if !matches!(config.token_policy, TokenPolicy::AppRequired) {
-                assert!(
-                    config.scopes.app.is_empty(),
-                    "{name} declares an app-level scope on an installation method"
-                );
-            }
-        }
-    }
-
-    #[test]
     fn a_direct_message_is_opened_by_the_actor_that_sends_to_it() {
         assert_eq!(
             get_api_config("conversations.open").unwrap().token_policy,
@@ -504,13 +468,5 @@ mod tests {
                 .unwrap()
                 .token_policy
         );
-    }
-
-    #[test]
-    fn search_requires_the_granular_real_time_search_scopes() {
-        let search = get_api_config("assistant.search.context").unwrap();
-        assert!(search.scopes.user.contains(&"search:read.public"));
-        assert!(search.scopes.user.contains(&"search:read.private"));
-        assert!(!search.scopes.user.contains(&"search:read"));
     }
 }

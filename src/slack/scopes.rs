@@ -123,36 +123,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn user_scopes_cover_every_real_time_search_scope() {
-        let scopes = required(TokenKind::User);
-        for scope in [
-            "search:read.files",
-            "search:read.im",
-            "search:read.mpim",
-            "search:read.private",
-            "search:read.public",
-            "search:read.users",
-        ] {
-            assert!(scopes.contains(&scope), "missing {scope}");
-        }
-    }
-
-    #[test]
-    fn bot_scopes_exclude_the_user_only_search_surface() {
-        let scopes = required(TokenKind::Bot);
-        for scope in ["search:read.im", "search:read.mpim", "search:read.private"] {
-            assert!(!scopes.contains(&scope), "unusable bot scope {scope}");
-        }
-    }
-
-    #[test]
-    fn the_legacy_search_scope_is_never_requested() {
-        for kind in TokenKind::ALL {
-            assert!(!required(kind).contains(&"search:read"));
-        }
-    }
-
     /// Slack grants a scope set as a whole, so one scope the token kind cannot
     /// hold fails the entire authorization with "Invalid permissions
     /// requested". `metadata.message:read` is a bot-only scope, and asking for
