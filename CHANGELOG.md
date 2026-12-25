@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** building from source needs Rust 1.101.0, the toolchain the repository builds and tests with. Release binaries, `install.sh` and `self update` need no Rust at all.
+
 ### Fixed
 
 - `install.sh` installs a working binary on every x86_64 and aarch64 Linux. It took a musl distribution other than Alpine for a glibc one, and gave NixOS and systems with glibc older than 2.18, such as CentOS 7, a build that cannot run there. It now installs the statically linked musl build on all of them. `self update` still replaces an installed gnu build with a gnu build. Versions before 0.4.0 publish no musl build, so `install.sh` no longer installs them on Linux.
