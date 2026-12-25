@@ -566,24 +566,18 @@ async fn status(
         .resolve(profile.as_deref())
         .context("no active profile selected")?
         .to_string();
-    let kind = snapshot
-        .profiles
-        .get(&name)
-        .with_context(|| format!("profile {name} not found"))?
-        .tokens
-        .iter()
-        .next()
-        .map(|(kind, _)| kind);
-
     // Verification renews a token that is due, so it runs before the profile
     // is read for display: the report then describes the credential the
     // profile actually holds now, and matches what every other command sees.
-    let verification = match (slack, kind) {
-        (Some(client), Some(kind)) => match authenticator.token_for_profile(&name, kind).await {
-            Ok(token) => Some(client.auth.test(token.expose_secret()).await),
-            Err(err) => Some(Err(err.into())),
-        },
-        _ => None,
+    let verification = match slack {
+        Some(client) => {
+            let held = snapshot
+                .profiles
+                .get(&name)
+                .with_context(|| format!("profile {name} not found"))?;
+            Some(verify(&name, held, client, authenticator).await)
+        }
+        None => None,
     };
 
     let snapshot = authenticator.snapshot().await;
@@ -593,21 +587,51 @@ async fn status(
         .with_context(|| format!("profile {name} not found"))?;
 
     if json {
-        print_status_json(&name, &snapshot.active_profile, profile, verification)?;
+        print_status_json(
+            &name,
+            &snapshot.active_profile,
+            profile,
+            verification.as_deref(),
+        )?;
     } else {
-        print_status_text(&name, profile, verification)?;
+        print_status_text(&name, profile, verification.as_deref())?;
     }
 
+    for (kind, result) in verification.into_iter().flatten() {
+        result.with_context(|| format!("the {kind} token did not verify"))?;
+    }
     Ok(())
 }
 
-type Verification = Option<Result<crate::slack::SlackAuthIdentity>>;
+type Verification = (TokenKind, Result<crate::slack::SlackAuthIdentity>);
+
+/// Asks Slack about every token that has an installation identity. An
+/// app-level token has none and answers no `auth.test`.
+async fn verify(
+    name: &str,
+    profile: &Profile,
+    client: &SlackClient,
+    authenticator: &Authenticator,
+) -> Vec<Verification> {
+    let mut results = Vec::new();
+    for kind in TokenKind::OAUTH {
+        if !profile.tokens.holds(kind) {
+            continue;
+        }
+        let result = match authenticator.token_for_profile(name, kind).await {
+            Ok(token) => client.auth.test(token.expose_secret()).await,
+            Err(err) => Err(err.into()),
+        };
+        results.push((kind, result));
+    }
+    results
+}
 
 fn print_status_json(
     name: &str,
     active: &Option<String>,
     profile: &Profile,
-    verification: Verification,
+    verification: Option<&[Verification]>,
 ) -> Result<()> {
     let mut payload = json!({
         "profile": name,
@@ -622,20 +646,28 @@ fn print_status_json(
         },
         "authorized_at": rfc3339::format(profile.authorized_at),
     });
-    match verification {
-        Some(Ok(identity)) => {
-            payload["verified"] = serde_json::to_value(&identity).unwrap_or(Value::Null);
-        }
-        Some(Err(err)) => {
-            payload["verified"] = json!({"error": err.to_string()});
-        }
-        None => {}
+    if let Some(verification) = verification {
+        payload["verified"] = verification
+            .iter()
+            .map(|(kind, result)| {
+                let outcome = match result {
+                    Ok(identity) => json!(identity),
+                    Err(err) => json!({"error": format!("{err:#}")}),
+                };
+                (kind.as_str().to_owned(), outcome)
+            })
+            .collect::<serde_json::Map<_, _>>()
+            .into();
     }
     print_json(&payload)?;
     Ok(())
 }
 
-fn print_status_text(name: &str, profile: &Profile, verification: Verification) -> Result<()> {
+fn print_status_text(
+    name: &str,
+    profile: &Profile,
+    verification: Option<&[Verification]>,
+) -> Result<()> {
     outln!("profile: {name} ({})", profile.method)?;
     outln!(
         "  workspace: {} ({})",
@@ -651,10 +683,14 @@ fn print_status_text(name: &str, profile: &Profile, verification: Verification) 
             outln!("    scopes: {}", credential.scopes.join(", "))?;
         }
     }
-    if let Some(result) = verification {
+    for (kind, result) in verification.unwrap_or_default() {
         match result {
-            Ok(identity) => outln!("  verified : ok ({} / {})", identity.team, identity.user)?,
-            Err(err) => outln!("  verified : failed ({err})")?,
+            Ok(identity) => outln!(
+                "  {kind} token verified: {} / {}",
+                identity.team,
+                identity.user
+            )?,
+            Err(err) => outln!("  {kind} token did not verify: {err:#}")?,
         }
     }
     Ok(())

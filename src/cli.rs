@@ -570,12 +570,15 @@ pub enum AuthAction {
     },
 
     #[command(
-        about = "Show the active profile and verify the token",
+        about = "Show the active profile and its tokens",
         long_about = "Show profile details.\n\
                       Use the global --profile to inspect a specific profile (default: active)."
     )]
     Status {
-        #[arg(long, help = "Hit auth.test to confirm the token still works")]
+        #[arg(
+            long,
+            help = "Ask Slack whether each token still works; fails when one is refused"
+        )]
         verify: bool,
     },
 

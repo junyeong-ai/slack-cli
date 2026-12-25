@@ -102,7 +102,7 @@ slack-cli search "배포 일정이 바뀐 이유는?"
 | 명령 | 하는 일 |
 |---|---|
 | `auth login`, `auth logout` | 로그인하고, 로그아웃하며 토큰을 폐기합니다 |
-| `auth status` | 토큰 만료 시각을 봅니다. `--verify`는 Slack에 유효한지 확인합니다 |
+| `auth status` | 토큰 만료 시각을 봅니다. `--verify`는 토큰마다 Slack에 유효한지 확인하고, 거부된 것이 있으면 `3`으로 끝납니다 |
 | `auth profiles`, `auth use <name>` | 저장된 프로필을 보고, 활성 프로필을 바꿉니다 |
 | `auth scopes` | Slack 앱에 등록할 scope를 봅니다 |
 | `cache refresh`, `cache stats`, `cache path` | 이름 캐시를 다시 받고, 상태와 위치를 봅니다 |

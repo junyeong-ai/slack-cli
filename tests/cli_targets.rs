@@ -520,3 +520,60 @@ async fn missing_bot_dm_never_falls_back_to_a_human_sender() {
             .all(|request| request.url.path() == "/conversations.list")
     );
 }
+
+#[tokio::test]
+async fn verifying_a_profile_fails_when_slack_refuses_either_of_its_tokens() {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("slack-cli");
+    std::fs::create_dir(&store).unwrap();
+    let token = |token: &str| json!({"token": token, "scopes": []});
+    std::fs::write(
+        store.join("auth.json"),
+        json!({
+            "version": 2,
+            "active_profile": "work",
+            "profiles": {"work": {
+                "method": "static",
+                "workspace": {"team_id": "TA", "team_name": "Team"},
+                "tokens": {
+                    "user": token("xoxp-user"),
+                    "bot": token("xoxb-revoked"),
+                    "app": token("xapp-token"),
+                },
+                "authorized_at": "2026-01-01T00:00:00Z",
+            }},
+        })
+        .to_string(),
+    )
+    .unwrap();
+    for (token, response) in [
+        (
+            "xoxp-user",
+            json!({"ok":true,"team":"Team","team_id":"TA","user":"alice","user_id":"UA"}),
+        ),
+        ("xoxb-revoked", json!({"ok":false,"error":"token_revoked"})),
+    ] {
+        Mock::given(path("/auth.test"))
+            .and(header("authorization", format!("Bearer {token}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(response))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+
+    let output = command(dir.path(), &server)
+        .args(["auth", "status", "--verify"])
+        .output()
+        .await
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["verified"]["user"]["user"], "alice");
+    let refusal = report["verified"]["bot"]["error"].as_str().unwrap();
+    assert!(refusal.contains("token_revoked"), "{refusal}");
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let failure: serde_json::Value = serde_json::from_str(stderr.lines().last().unwrap()).unwrap();
+    assert_eq!(failure["error"]["code"], "token_revoked");
+}

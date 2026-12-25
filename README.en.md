@@ -102,7 +102,7 @@ slack-cli search "why did the deploy date change?"
 | Command | What it does |
 |---|---|
 | `auth login`, `auth logout` | Logs in; logs out and revokes the token |
-| `auth status` | Shows when tokens expire. `--verify` asks Slack whether they still work |
+| `auth status` | Shows when tokens expire. `--verify` asks Slack whether each one still works, and exits `3` when one is refused |
 | `auth profiles`, `auth use <name>` | Lists stored profiles; switches the active one |
 | `auth scopes` | Prints the scopes to register on your Slack app |
 | `cache refresh`, `cache stats`, `cache path` | Downloads the name cache again; shows its state and location |
