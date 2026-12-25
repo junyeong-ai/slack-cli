@@ -337,21 +337,34 @@ impl SlackMessageClient {
         self.page("conversations.history", params).await
     }
 
-    /// One page of a thread. Without `oldest`, Slack's first page holds the
-    /// latest replies and its cursor walks toward older ones; every page starts
-    /// with the parent, which is kept on the first page only.
+    /// One page of the thread `ts` belongs to, whether it names the parent or a
+    /// reply. Slack answers a reply's `ts` with that reply alone, so the page is
+    /// read again by the parent the reply names.
+    ///
+    /// Without `oldest`, Slack's first page holds the latest replies and its
+    /// cursor walks toward older ones; every page starts with the parent, which
+    /// is kept on the first page only.
     pub async fn replies(
         &self,
         channel: &str,
-        thread_ts: &str,
+        ts: &str,
         limit: usize,
         cursor: Option<&str>,
     ) -> Result<(Vec<SlackMessage>, Option<String>)> {
-        let (mut messages, next_cursor) = self
-            .replies_page(channel, thread_ts, limit, None, cursor)
-            .await?;
+        let (mut messages, mut next_cursor) =
+            self.replies_page(channel, ts, limit, None, cursor).await?;
+        let parent = messages
+            .iter()
+            .find(|message| message.ts == ts)
+            .and_then(|message| message.thread_ts.clone())
+            .unwrap_or_else(|| ts.to_owned());
+        if parent != ts {
+            (messages, next_cursor) = self
+                .replies_page(channel, &parent, limit, None, cursor)
+                .await?;
+        }
         if cursor.is_some() {
-            messages.retain(|message| message.ts != thread_ts);
+            messages.retain(|message| message.ts != parent);
         }
         Ok((messages, next_cursor))
     }

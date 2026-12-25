@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `thread` reads the whole thread when `<ts>` names a reply. Slack answers a reply's `ts` with that reply alone, so a thread found through `search` or a copied link looked like a single message, with no error.
 - `install.sh` installs a working binary on every x86_64 and aarch64 Linux. It took a musl distribution other than Alpine for a glibc one, and gave NixOS and systems with glibc older than 2.18, such as CentOS 7, a build that cannot run there. It now installs the statically linked musl build on all of them. `self update` still replaces an installed gnu build with a gnu build. Versions before 0.4.0 publish no musl build, so `install.sh` no longer installs them on Linux.
 - `install.sh` says why it stops on an operating system or CPU without a release binary. It ended with status 1 and no message.
 

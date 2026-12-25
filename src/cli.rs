@@ -228,6 +228,7 @@ pub enum Command {
     #[command(about = "Read thread messages")]
     Thread {
         channel: String,
+        #[arg(help = "ts of any message in the thread")]
         ts: String,
         #[arg(long, default_value = "15")]
         limit: usize,

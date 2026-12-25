@@ -542,6 +542,67 @@ async fn a_truncated_thread_reports_the_cursor_to_its_next_page() {
     assert_eq!(cursor, None);
 }
 
+/// Slack answers a reply's `ts` with that reply alone and no cursor, which
+/// reads as a thread of one message.
+#[tokio::test]
+async fn a_reply_ts_reads_every_page_of_the_thread_it_belongs_to() {
+    const ROOT: &str = "1700000000.000100";
+    const REPLY: &str = "1700000000.000200";
+    let parent = json!({"ts": ROOT, "thread_ts": ROOT, "user": "U123", "text": "parent"});
+    let reply = json!({"ts": REPLY, "thread_ts": ROOT, "user": "U456", "text": "reply"});
+    let older =
+        json!({"ts": "1700000000.000150", "thread_ts": ROOT, "user": "U789", "text": "older"});
+
+    let server = MockServer::start().await;
+    Mock::given(path("/conversations.replies"))
+        .and(query_param("ts", REPLY))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "ok": true,
+            "messages": [reply],
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(path("/conversations.replies"))
+        .and(query_param("ts", ROOT))
+        .and(query_param("cursor", "page-2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "ok": true,
+            "messages": [parent, older],
+        })))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/conversations.replies"))
+        .and(query_param("ts", ROOT))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "ok": true,
+            "messages": [parent, reply],
+            "response_metadata": {"next_cursor": "page-2"},
+        })))
+        .mount(&server)
+        .await;
+
+    let (client, _store) = test_client(&server).await;
+    let texts = |messages: Vec<slack_cli::slack::SlackMessage>| {
+        messages.into_iter().map(|m| m.text).collect::<Vec<_>>()
+    };
+
+    let (first, cursor) = client
+        .messages
+        .replies("C123", REPLY, 2, None)
+        .await
+        .unwrap();
+    assert_eq!(texts(first), ["parent", "reply"]);
+
+    let (rest, cursor) = client
+        .messages
+        .replies("C123", REPLY, 2, cursor.as_deref())
+        .await
+        .unwrap();
+    assert_eq!(texts(rest), ["older"]);
+    assert_eq!(cursor, None);
+}
+
 #[tokio::test]
 async fn api_error_surfaces_slack_error_code_as_typed_error() {
     let server = MockServer::start().await;
