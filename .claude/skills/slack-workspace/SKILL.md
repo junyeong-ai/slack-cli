@@ -3,7 +3,7 @@ name: slack-workspace
 metadata:
   version: "0.23.1"
 description: Searches, reads and posts Slack messages with the slack-cli command — channel history, threads, workspace search, users and channels, DMs, scheduled messages, file uploads, reactions, pins, bookmarks, and events collected by its Socket Mode daemon. Use when a task involves Slack, such as finding or summarizing a discussion, replying in a thread, posting, editing, deleting or scheduling a message, sending a DM, sharing a file, looking up a person or channel, or handling mentions.
-allowed-tools: Bash(slack-cli help), Bash(slack-cli help *), Bash(slack-cli users *), Bash(slack-cli channels *), Bash(slack-cli members *), Bash(slack-cli messages *), Bash(slack-cli thread *), Bash(slack-cli search *), Bash(slack-cli permalink *), Bash(slack-cli reactions *), Bash(slack-cli pins *), Bash(slack-cli bookmarks *), Bash(slack-cli emoji *), Bash(slack-cli scheduled *), Bash(slack-cli events pull *), Bash(slack-cli events ack *), Bash(slack-cli events stats *), Bash(slack-cli daemon status *), Bash(slack-cli cache *), Bash(slack-cli auth status *), Bash(slack-cli auth profiles *), Bash(slack-cli auth scopes *), Bash(jq *)
+allowed-tools: Bash(slack-cli help *), Bash(slack-cli users *), Bash(slack-cli channels *), Bash(slack-cli members *), Bash(slack-cli messages *), Bash(slack-cli thread *), Bash(slack-cli search *), Bash(slack-cli permalink *), Bash(slack-cli reactions *), Bash(slack-cli pins *), Bash(slack-cli bookmarks *), Bash(slack-cli emoji *), Bash(slack-cli scheduled *), Bash(slack-cli events pull *), Bash(slack-cli events ack *), Bash(slack-cli events stats *), Bash(slack-cli daemon status *), Bash(slack-cli cache *), Bash(slack-cli auth status *), Bash(slack-cli auth profiles *), Bash(slack-cli auth scopes *), Bash(jq *)
 ---
 
 # slack-cli
@@ -16,27 +16,26 @@ allowed-tools: Bash(slack-cli help), Bash(slack-cli help *), Bash(slack-cli user
 - **Know which workspace you are in.** `SLACK_USER_TOKEN` and `SLACK_BOT_TOKEN` override the profile, even with `--profile`, and a `.env` in the working directory or a parent can set them. `auth status` shows the stored profile, not that override. Unset both to select a profile.
 - **Use an exact target.** A channel argument takes `#name`, a channel ID, or a user ID with an existing DM; `dm` opens one and prints its ID. `users` and `channels` return partial matches, so choose by ID, never by position.
 - **Do not resend after a timeout before checking.** Slack may have accepted the message. Read the conversation first.
-- A scheduled message can be cancelled until 60 seconds before it posts.
 - `auth login`, `self update` and `daemon run` are for a person to run. `watch`, `daemon run` and `events pull --follow` never exit, so do not start them.
 
 ## Text
 
-`--markdown-text` takes standard Markdown, up to 12,000 characters, and cannot be combined with `-t` or `-b`. `-t` and Block Kit text take Slack mrkdwn instead, where Markdown shows literally: `*bold*`, `<url|label>`, `<@U123>`, `<#C123>`.
+Prefer `--markdown-text`: it takes standard Markdown, up to 12,000 characters, and cannot be combined with `-t` or `-b`. `-t` and Block Kit text take Slack mrkdwn, where Markdown shows literally.
 
 ## Reading
 
 - `messages` and `thread` return `{messages, next_cursor}`. Follow `--cursor` until `next_cursor` is `null`, then sort by `ts`: `thread` pages run from the latest replies back to earlier ones.
 - **A missing field is not an empty one.** Reactions, blocks, attachments and edits appear only with `--expand reactions,blocks,attachments,edited`. A message with empty `text` carries its content in `files`, `blocks` or `attachments`.
 - A date means local midnight, and `--latest` and `--before` exclude it: day D is `--oldest D --latest <D+1>`.
-- `search` returns `{messages, files, channels, users}`. Its messages use `message_ts`, `content`, `channel_id` and `author_user_id` instead of `ts`, `text`, `channel` and `user`. Archived channels, deleted users and most bot posts are left out unless an `--include-…` flag admits them.
+- **Write a `search` query as a question or a sentence** to match by meaning. A few bare keywords find only messages that contain all of them, so a synonym is missed.
+- `search` returns `{messages, files, channels, users}`. Its messages use `message_ts`, `content`, `channel_id` and `author_user_id` instead of `ts`, `text`, `channel` and `user`. One with a `thread_ts` is part of a thread: read the thread before you rely on the message, and reply with that `thread_ts`. Archived channels, deleted users and most bot posts are left out unless an `--include-…` flag admits them.
 - An empty `users` or `channels` result can predate a new entry: run `cache refresh users` or `cache refresh channels` once and retry. A query also leaves out bots and archived channels, which an exact ID finds.
-- An app distributed outside the Slack Marketplace gets 15 messages a call and one call a minute from `messages` and `thread`. Narrow the dates, or find the messages with `search`.
 
 ## Errors
 
-Exit codes: `2` usage (plain text, even with `--json`), `3` authentication, `4` rate limit (wait before the next call), `1` anything else. With `--json`, the last stderr line is `{"error": {"code", "message"}}`.
+Exit codes: `2` usage (plain text, even with `--json`), `3` authentication, `4` rate limit (wait before the next call), `1` anything else. With `--json`, the last stderr line is `{"error": {"code", "message"}}`. Warnings that a result is incomplete go to stderr too, so do not discard it.
 
-`missing_scope` stops only that command. A person has to add the scope to the Slack app and run `auth login` again, so report it instead of retrying. `auth status --verify` exits `0` even when the token is refused; read `verified.error`.
+`missing_scope` stops only that command. A person has to add the scope to the Slack app and run `auth login` again, so report it instead of retrying. `auth status --verify` tells which token Slack refuses.
 
 Put `--profile` after the command: the pre-approved patterns start with `slack-cli <command>`.
 

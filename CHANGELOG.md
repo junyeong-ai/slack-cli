@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking:** `auth status --verify` checks the bot token as well as the user token, and exits `3` when Slack refuses one. It checked only the first token a profile holds and always exited `0`, so a profile whose bot token was revoked read as working while every `send` failed. Under `--json`, `verified` holds one entry per token: `{"user": {...}, "bot": {"error": "..."}}`.
 - **Breaking:** an `auth.json` written before 0.8.0 is refused instead of converted. Move it away and run `slack-cli auth login`.
+- The bundled `slack-workspace` skill tells agents to write a search as a question or a sentence, and to read the thread a result belongs to. What a model already knows, and what the help or the tool now covers, is gone from it.
 - **Breaking:** building from source needs Rust 1.101.0, the toolchain the repository builds and tests with. Release binaries, `install.sh` and `self update` need no Rust at all.
 - Dependencies and CI tools are updated to their latest releases. rpassword moves to 8.0, because 7.x is no longer maintained. rusqlite stays at 0.43, the newest that r2d2_sqlite accepts.
 

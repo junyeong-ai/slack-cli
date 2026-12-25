@@ -164,7 +164,7 @@ pub enum Command {
         thread: Option<String>,
     },
 
-    #[command(about = "Cancel a scheduled message")]
+    #[command(about = "Cancel a scheduled message, until 60 seconds before it posts")]
     Unschedule {
         channel: String,
         scheduled_message_id: String,
