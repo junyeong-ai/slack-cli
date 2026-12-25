@@ -1,4 +1,5 @@
 use std::io::IsTerminal;
+use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow};
@@ -27,6 +28,7 @@ pub async fn handle(
     action: AuthAction,
     profile: Option<String>,
     config: Config,
+    cache_dir: &Path,
     authenticator: Arc<Authenticator>,
     json: bool,
 ) -> Result<()> {
@@ -51,7 +53,7 @@ pub async fn handle(
                 no_browser,
             };
             let slack = SlackClient::new(config.clone(), authenticator.clone())?;
-            login(input, config, &slack, &authenticator, json).await
+            login(input, config, cache_dir, &slack, &authenticator, json).await
         }
 
         AuthAction::Logout { all, keep_remote } => {
@@ -60,7 +62,15 @@ pub async fn handle(
             } else {
                 Some(SlackClient::new(config, authenticator.clone())?)
             };
-            logout(profile, all, slack.as_ref(), &authenticator, json).await
+            logout(
+                profile,
+                all,
+                cache_dir,
+                slack.as_ref(),
+                &authenticator,
+                json,
+            )
+            .await
         }
 
         AuthAction::Status { verify } => {
@@ -113,6 +123,7 @@ impl LoginInput {
 async fn login(
     input: LoginInput,
     config: Config,
+    cache_dir: &Path,
     slack: &SlackClient,
     authenticator: &Authenticator,
     json: bool,
@@ -151,12 +162,31 @@ async fn login(
         .profile
         .unwrap_or_else(|| slugify(&profile.workspace.team_name));
 
-    authenticator
+    let replaced = authenticator
         .save_profile(&profile_name, profile.clone(), true, !auto_named)
         .await?;
+    if let Some(replaced) = &replaced {
+        delete_cache(cache_dir, authenticator, &profile_name, replaced).await;
+    }
 
     print_login_result(&profile_name, &profile, json)?;
     Ok(())
+}
+
+/// Nothing reads the cache of an ended login again. The store has already
+/// changed, so a directory that cannot be deleted does not fail the command.
+async fn delete_cache(
+    cache_dir: &Path,
+    authenticator: &Authenticator,
+    name: &str,
+    ended: &Profile,
+) {
+    let path = cache_dir.join(authenticator.profile_cache_namespace(name, ended));
+    if let Err(error) = tokio::fs::remove_dir_all(&path).await
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(path = %path.display(), %error, "could not delete the cache of an ended login");
+    }
 }
 
 /// Attaches an app-level token to a profile that already exists.
@@ -410,6 +440,7 @@ fn credential_json(credential: &Credential) -> Value {
 async fn logout(
     profile: Option<String>,
     all: bool,
+    cache_dir: &Path,
     slack: Option<&SlackClient>,
     authenticator: &Authenticator,
     json: bool,
@@ -423,7 +454,12 @@ async fn logout(
             }
         }
         let removed = authenticator.remove_authorizations(&snapshot).await?;
-        LogoutOutcome::All { removed }
+        for (name, ended) in &removed {
+            delete_cache(cache_dir, authenticator, name, ended).await;
+        }
+        LogoutOutcome::All {
+            removed: removed.len(),
+        }
     } else {
         let target = snapshot
             .resolve(profile.as_deref())
@@ -438,13 +474,16 @@ async fn logout(
 
         let mut selected = snapshot.clone();
         selected.profiles.retain(|name, _| name == &target);
-        let found = authenticator.remove_authorizations(&selected).await? > 0;
+        let removed = authenticator.remove_authorizations(&selected).await?;
+        if let Some(ended) = removed.get(&target) {
+            delete_cache(cache_dir, authenticator, &target, ended).await;
+        }
         let was_active = snapshot.active_profile.as_deref() == Some(target.as_str());
         let new_active = authenticator.snapshot().await.active_profile;
 
         LogoutOutcome::Single {
             name: target,
-            found,
+            found: !removed.is_empty(),
             was_active,
             new_active,
         }

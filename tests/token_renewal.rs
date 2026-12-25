@@ -402,7 +402,7 @@ async fn logout_preserves_replacement_authorizations_and_uses_current_rotated_to
     let expected = original.profiles.get("acme").unwrap();
     let mut rotated = expected.clone();
     rotated.tokens.user.as_mut().unwrap().token = secrecy::SecretString::from("xoxp-rotated");
-    auth.upsert_profile("acme", rotated.clone(), true)
+    auth.save_profile("acme", rotated.clone(), true, true)
         .await
         .unwrap();
     let token = auth
@@ -411,16 +411,29 @@ async fn logout_preserves_replacement_authorizations_and_uses_current_rotated_to
         .unwrap();
     assert_eq!(token.expose_secret(), "xoxp-rotated");
     rotated.authorized_at += SignedDuration::from_secs(1);
-    auth.upsert_profile("acme", rotated, true).await.unwrap();
+    auth.save_profile("acme", rotated, true, true)
+        .await
+        .unwrap();
     assert!(matches!(
         auth.token_for_authorization("acme", TokenKind::User, expected)
             .await,
         Err(slack_cli::auth::AuthError::AuthorizationChanged(_))
     ));
-    assert_eq!(auth.remove_authorizations(&original).await.unwrap(), 0);
+    assert!(
+        auth.remove_authorizations(&original)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert!(store.read()["profiles"]["acme"].is_object());
     let replacement = auth.snapshot().await;
-    assert_eq!(auth.remove_authorizations(&replacement).await.unwrap(), 1);
+    assert_eq!(
+        auth.remove_authorizations(&replacement)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
     assert!(store.read()["profiles"]["acme"].is_null());
 }
 

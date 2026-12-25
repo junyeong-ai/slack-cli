@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -351,8 +352,8 @@ impl Authenticator {
     }
 
     pub async fn cache_namespace(&self) -> Result<String, AuthError> {
-        let identity = if self.uses_env_tokens() {
-            serde_json::json!([
+        if self.uses_env_tokens() {
+            return Ok(self.namespace(serde_json::json!([
                 "env",
                 self.overrides
                     .user_token
@@ -362,28 +363,35 @@ impl Authenticator {
                     .bot_token
                     .as_ref()
                     .map(|token| token.expose_secret()),
-            ])
-        } else {
-            let state = self.state.read().await;
-            let name = state
-                .resolve(self.explicit_profile.as_deref())
-                .ok_or(AuthError::NotConfigured)?;
-            let profile = state
-                .profiles
-                .get(name)
-                .ok_or_else(|| AuthError::UnknownProfile(name.to_owned()))?;
-            serde_json::json!([
-                "profile",
-                name,
-                profile.workspace,
-                rfc3339::format(profile.authorized_at)
-            ])
-        };
-        let digest = Sha256::digest(
-            serde_json::to_vec(&(self.exchange.api_base_url.trim_end_matches('/'), identity))
-                .map_err(|err| AuthError::Internal(err.to_string()))?,
-        );
-        Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
+            ])));
+        }
+        let state = self.state.read().await;
+        let name = state
+            .resolve(self.explicit_profile.as_deref())
+            .ok_or(AuthError::NotConfigured)?;
+        let profile = state
+            .profiles
+            .get(name)
+            .ok_or_else(|| AuthError::UnknownProfile(name.to_owned()))?;
+        Ok(self.profile_cache_namespace(name, profile))
+    }
+
+    /// Each login of a profile caches in a directory of its own: the next one
+    /// may be another person's, and a command still running on this one must
+    /// not read or write what it caches.
+    pub fn profile_cache_namespace(&self, name: &str, profile: &Profile) -> String {
+        self.namespace(serde_json::json!([
+            "profile",
+            name,
+            profile.workspace,
+            rfc3339::format(profile.authorized_at)
+        ]))
+    }
+
+    fn namespace(&self, identity: serde_json::Value) -> String {
+        let endpoint = self.exchange.api_base_url.trim_end_matches('/');
+        let digest = Sha256::digest(serde_json::json!([endpoint, identity]).to_string());
+        digest.iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
     pub async fn snapshot(&self) -> AuthState {
@@ -405,22 +413,13 @@ impl Authenticator {
         Ok(outcome)
     }
 
-    pub async fn upsert_profile(
-        &self,
-        name: &str,
-        profile: Profile,
-        make_active: bool,
-    ) -> Result<(), AuthError> {
-        self.save_profile(name, profile, make_active, true).await
-    }
-
     pub async fn save_profile(
         &self,
         name: &str,
         profile: Profile,
         make_active: bool,
         allow_team_change: bool,
-    ) -> Result<(), AuthError> {
+    ) -> Result<Option<Profile>, AuthError> {
         self.transact(|state| {
             if !allow_team_change
                 && let Some(existing) = state.profiles.get(name)
@@ -432,8 +431,7 @@ impl Authenticator {
                     team: profile.workspace.team_id.clone(),
                 });
             }
-            state.upsert(name, profile, make_active);
-            Ok(())
+            Ok(state.upsert(name, profile, make_active))
         })
         .await
     }
@@ -471,32 +469,22 @@ impl Authenticator {
         }
     }
 
-    pub async fn remove_authorizations(&self, expected: &AuthState) -> Result<usize, AuthError> {
+    pub async fn remove_authorizations(
+        &self,
+        expected: &AuthState,
+    ) -> Result<BTreeMap<String, Profile>, AuthError> {
         self.transact(|state| {
-            let mut removed = 0;
+            let mut removed = BTreeMap::new();
             for (name, authorization) in &expected.profiles {
                 if state
                     .profiles
                     .get(name)
                     .is_some_and(|profile| profile.same_authorization(authorization))
                 {
-                    state.remove(name);
-                    removed += 1;
+                    removed.extend(state.remove(name).map(|profile| (name.clone(), profile)));
                 }
             }
             Ok(removed)
-        })
-        .await
-    }
-
-    pub async fn remove_profile(&self, name: &str) -> Result<Option<Profile>, AuthError> {
-        self.transact(|state| Ok(state.remove(name))).await
-    }
-
-    pub async fn clear_all(&self) -> Result<(), AuthError> {
-        self.transact(|state| {
-            *state = AuthState::default();
-            Ok(())
         })
         .await
     }

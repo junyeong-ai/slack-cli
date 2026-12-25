@@ -135,10 +135,12 @@ async fn run(cli: Cli) -> Result<()> {
     );
 
     if let Command::Auth { action } = cli.command {
+        let cache_dir = config.cache_dir(&paths);
         return auth::cli_handler::handle(
             action,
             cli.profile.clone(),
             config,
+            &cache_dir,
             authenticator,
             cli.json,
         )

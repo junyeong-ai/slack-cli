@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `auth login` and `auth logout` delete the name cache of the login they end. Every new login caches in a directory of its own, so each earlier one left about 10 MB of member names and email addresses behind. Directories that earlier versions left can be removed by deleting the cache directory, which is fetched again when needed.
+
 ## [0.24.0] - 2026-12-25
 
 ### Added

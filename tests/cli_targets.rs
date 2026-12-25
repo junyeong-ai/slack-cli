@@ -577,3 +577,52 @@ async fn verifying_a_profile_fails_when_slack_refuses_either_of_its_tokens() {
     let failure: serde_json::Value = serde_json::from_str(stderr.lines().last().unwrap()).unwrap();
     assert_eq!(failure["error"]["code"], "token_revoked");
 }
+
+#[tokio::test]
+async fn a_login_or_logout_deletes_only_the_cache_of_the_login_it_ends() {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    Mock::given(path("/auth.test"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            json!({"ok":true,"team":"Team","team_id":"TA","user":"alice","user_id":"UA"}),
+        ))
+        .mount(&server)
+        .await;
+    Mock::given(path("/users.list"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"ok":true,"members":[]})))
+        .mount(&server)
+        .await;
+    let run = async |line: &str, env_token: Option<&str>| {
+        let mut command = command(dir.path(), &server);
+        if let Some(token) = env_token {
+            command.env("SLACK_USER_TOKEN", token);
+        }
+        let output = command
+            .args(line.split_whitespace())
+            .output()
+            .await
+            .unwrap();
+        assert!(output.status.success(), "{line}: {output:?}");
+    };
+    let caches = || -> std::collections::BTreeSet<_> {
+        std::fs::read_dir(dir.path().join("cache"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect()
+    };
+
+    run("--profile other auth login --user-token xoxp-1", None).await;
+    run("--profile other users a", None).await;
+    run("users a", Some("xoxp-env")).await;
+    let unrelated = caches();
+    assert_eq!(unrelated.len(), 2);
+
+    let login = "--profile work auth login --user-token xoxp-1";
+    run(login, None).await;
+    for end in [login, "--profile work auth logout"] {
+        run("--profile work users a", None).await;
+        assert_eq!(caches().len(), 3);
+        run(end, None).await;
+        assert_eq!(caches(), unrelated, "after {end}");
+    }
+}

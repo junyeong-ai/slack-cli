@@ -28,6 +28,9 @@ token that can no longer be presented — expired, with its refresh token
 already spent — is reported and skipped rather than blocking the local
 removal.
 
+The cache holds the names and email addresses of a workspace's members. It is
+deleted when its login ends, by a logout or by a new login of the same profile.
+
 App-level tokens are removed locally with the profile. Revoke them separately
 in the Slack app settings when needed. Logout selects stored profile credentials
 for revocation, independently of environment overrides.

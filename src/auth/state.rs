@@ -25,11 +25,12 @@ impl Default for AuthState {
 }
 
 impl AuthState {
-    pub fn upsert(&mut self, name: &str, profile: Profile, make_active: bool) {
-        self.profiles.insert(name.to_string(), profile);
+    pub fn upsert(&mut self, name: &str, profile: Profile, make_active: bool) -> Option<Profile> {
+        let replaced = self.profiles.insert(name.to_string(), profile);
         if make_active || self.active_profile.is_none() {
             self.active_profile = Some(name.to_string());
         }
+        replaced
     }
 
     pub fn remove(&mut self, name: &str) -> Option<Profile> {
