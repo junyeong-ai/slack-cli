@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Breaking:** building from source needs Rust 1.101.0, the toolchain the repository builds and tests with. Release binaries, `install.sh` and `self update` need no Rust at all.
+- Dependencies and CI tools are updated to their latest releases. rpassword moves to 8.0, because 7.x is no longer maintained. rusqlite stays at 0.43, the newest that r2d2_sqlite accepts.
 
 ### Fixed
 
