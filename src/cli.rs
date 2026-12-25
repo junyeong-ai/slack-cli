@@ -264,7 +264,13 @@ pub enum Command {
         users: Vec<String>,
     },
 
-    #[command(about = "Search Slack context with Real-time Search API")]
+    #[command(
+        about = "Search messages, files, channels and users",
+        long_about = "Search messages, files, channels and users.\n\
+                      A query written as a question or a sentence matches by meaning where the \
+                      workspace has AI search (`--capabilities`). A few bare keywords match \
+                      messages that contain all of them."
+    )]
     Search {
         #[arg(required_unless_present = "capabilities")]
         query: Option<String>,
@@ -471,7 +477,7 @@ pub struct MessageContent {
     #[arg(
         long,
         short = 't',
-        help = "Message text (also used as the notification fallback when blocks are present)"
+        help = "Message text. With --blocks, what mobile notifications and screen readers use"
     )]
     pub text: Option<String>,
 

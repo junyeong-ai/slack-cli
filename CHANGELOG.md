@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `search --json` gives each message the `thread_ts` of the thread it belongs to, ready for `thread` and `send --thread`, and a thread's parent its `reply_count`. Slack names the thread only inside `permalink`, so a reply could not be told from a message outside any thread.
+
 ### Changed
 
 - **Breaking:** building from source needs Rust 1.101.0, the toolchain the repository builds and tests with. Release binaries, `install.sh` and `self update` need no Rust at all.
@@ -15,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `thread` reads the whole thread when `<ts>` names a reply. Slack answers a reply's `ts` with that reply alone, so a thread found through `search` or a copied link looked like a single message, with no error.
+- `search` warns when Slack could not search one of the requested content types. The missing results read as none found.
+- `search --help` and the READMEs say that a question or a sentence is matched by meaning, while bare keywords are matched by word.
 - `install.sh` installs a working binary on every x86_64 and aarch64 Linux. It took a musl distribution other than Alpine for a glibc one, and gave NixOS and systems with glibc older than 2.18, such as CentOS 7, a build that cannot run there. It now installs the statically linked musl build on all of them. `self update` still replaces an installed gnu build with a gnu build. Versions before 0.4.0 publish no musl build, so `install.sh` no longer installs them on Linux.
 - `install.sh` says why it stops on an operating system or CPU without a release binary. It ended with status 1 and no message.
 

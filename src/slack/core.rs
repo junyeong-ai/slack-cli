@@ -433,6 +433,14 @@ impl SlackCore {
     }
 }
 
+/// Whether a successful response carries this warning. Slack reports work it
+/// did only in part through `warning`, a comma-separated list of codes.
+pub(super) fn has_warning(response: &Value, code: &str) -> bool {
+    response["warning"]
+        .as_str()
+        .is_some_and(|codes| codes.split(',').any(|listed| listed.trim() == code))
+}
+
 fn lookup_config(method: &str) -> Result<&'static ApiConfig> {
     get_api_config(method).ok_or_else(|| anyhow::anyhow!("Unknown API method: {}", method))
 }

@@ -71,7 +71,7 @@ slack-cli search "배포 일정이 바뀐 이유는?"
 | 명령 | 하는 일 |
 |---|---|
 | `messages <ch>` | 채널 메시지를 읽습니다 |
-| `thread <ch> <ts>` | 스레드를 읽습니다 |
+| `thread <ch> <ts>` | 스레드를 읽습니다. `<ts>`는 스레드 안의 어느 메시지든 됩니다 |
 | `search <query>` | 워크스페이스 전체를 검색합니다 (user 토큰 필요) |
 | `search --capabilities` | 시맨틱 검색을 쓸 수 있는지 확인합니다 |
 | `users <query>` | 이름이나 이메일로 사용자를 찾습니다. ID로는 `--id U1,U2` |
@@ -124,7 +124,7 @@ slack-cli search "배포 일정이 바뀐 이유는?"
 ```bash
 slack-cli send "#general" -t "공지사항입니다"
 slack-cli send "#general" --markdown-text "**굵게** 쓴 공지"
-slack-cli send "#general" -b @blocks.json -t "알림에 보일 글"
+slack-cli send "#general" -b @blocks.json -t "모바일 알림에 보일 글"
 slack-cli send "#general" --thread 1234.5678 -t "스레드 답장"
 slack-cli upload "#general" ./report.pdf --comment "주간 보고"
 ```
@@ -133,7 +133,7 @@ slack-cli upload "#general" ./report.pdf --comment "주간 보고"
 |---|---|---|
 | `-t`, `--text` | Slack mrkdwn | 약 4,000자를 넘으면 여러 메시지로 나뉠 수 있고, 40,000자에서 잘립니다 |
 | `--markdown-text` | 표준 Markdown | 최대 12,000자. `-t`, `-b`와 함께 쓸 수 없습니다 |
-| `-b`, `--blocks` | Block Kit JSON | 함께 준 `-t`는 알림에 표시됩니다 |
+| `-b`, `--blocks` | Block Kit JSON | 함께 준 `-t`는 모바일 알림과 스크린 리더에 쓰입니다 |
 | `-a`, `--attachments` | 첨부 JSON (구형) | 새로 만들 때는 `-b`를 쓰세요 |
 | `-m`, `--metadata` | `{event_type, event_payload}` JSON | 본문 옵션과 함께 쓰며, `schedule`에는 쓸 수 없습니다 |
 
@@ -168,6 +168,8 @@ slack-cli search "배포" --channel "#release" --after 2026-12-01
 slack-cli search "장애" --modifiers "from:@alice has:pin" --sort timestamp
 ```
 
+- **검색어** — 질문이나 문장으로 쓰면 뜻이 비슷한 메시지까지 찾습니다 (AI 검색을 쓸 수 있는 워크스페이스). 키워드만 나열하면 모두 들어 있는 메시지를 찾습니다.
+- **스레드** — `--json` 결과의 `thread_ts`는 그 메시지가 속한 스레드입니다. 스레드에 속하지 않으면 없습니다.
 - **범위** — 봇 메시지, 보관된 채널, 삭제된 사용자는 빠집니다. `--include-bots`, `--include-archived`, `--include-deleted-users`로 넣습니다.
 - **대상** — 기본은 메시지입니다. `--content-types messages,files,channels,users`로 넓힙니다.
 - **정렬** — `--sort timestamp`는 키워드가 일치하는 것만 찾으므로 순서뿐 아니라 결과도 달라질 수 있습니다.

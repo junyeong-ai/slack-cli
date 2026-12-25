@@ -2,8 +2,9 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Arc;
+use url::Url;
 
-use super::core::SlackCore;
+use super::core::{SlackCore, has_warning};
 
 const METHOD: &str = "assistant.search.context";
 const PAGE_SIZE: usize = 20;
@@ -185,6 +186,12 @@ pub struct SearchMessageResult {
     pub author_user_id: Option<String>,
     #[serde(default)]
     pub author_name: Option<String>,
+    /// The parent of the thread the message belongs to, absent when it is in
+    /// none. Slack names it only inside `permalink`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_ts: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_count: Option<u64>,
     #[serde(default)]
     pub permalink: Option<String>,
     #[serde(default)]
@@ -299,7 +306,16 @@ impl SlackSearchClient {
                 None => self.core.api_call(METHOD, params.clone()).await,
             }
             .context("Search requires a user token (xoxp-...) with search:read.* scopes")?;
-            let response: SearchContextResponse = serde_json::from_value(response)?;
+            if has_warning(&response, "content_type_search_failed") {
+                tracing::warn!(
+                    failed_content_types = %response["failed_content_types"],
+                    "Slack could not search every requested content type, so results are missing"
+                );
+            }
+            let mut response: SearchContextResponse = serde_json::from_value(response)?;
+            for message in &mut response.results.messages {
+                message.thread_ts = message.permalink.as_deref().and_then(thread_ts_in);
+            }
 
             results.extend(response.results);
 
@@ -326,6 +342,13 @@ impl SlackSearchClient {
         serde_json::from_value(response)
             .context("assistant.search.info response did not match expected shape")
     }
+}
+
+fn thread_ts_in(permalink: &str) -> Option<String> {
+    Url::parse(permalink)
+        .ok()?
+        .query_pairs()
+        .find_map(|(name, value)| (name == "thread_ts").then(|| value.into_owned()))
 }
 
 /// `channel_id` restricts the search through the `in:` modifier. Slack treats
@@ -475,55 +498,33 @@ mod tests {
 
     #[test]
     fn truncates_combined_results_to_requested_limit() {
-        let mut results = SearchResults {
-            messages: vec![
-                SearchMessageResult {
-                    ts: "1.0".to_string(),
-                    text: "one".to_string(),
-                    team_id: None,
-                    channel_id: None,
-                    channel_name: None,
-                    author_user_id: None,
-                    author_name: None,
-                    permalink: None,
-                    is_author_bot: false,
-                    blocks: None,
-                    context_messages: None,
-                },
-                SearchMessageResult {
-                    ts: "2.0".to_string(),
-                    text: "two".to_string(),
-                    team_id: None,
-                    channel_id: None,
-                    channel_name: None,
-                    author_user_id: None,
-                    author_name: None,
-                    permalink: None,
-                    is_author_bot: false,
-                    blocks: None,
-                    context_messages: None,
-                },
-            ],
-            files: vec![SearchFileResult {
-                file_id: Some("F1".to_string()),
-                title: None,
-                file_type: None,
-                content: None,
-                permalink: None,
-                author_user_id: None,
-                author_name: None,
-                date_created: None,
-                date_updated: None,
-            }],
-            channels: vec![],
-            users: vec![],
-        };
+        let mut results: SearchResults = serde_json::from_value(json!({
+            "messages": [{"message_ts": "1.0"}, {"message_ts": "2.0"}],
+            "files": [{"file_id": "F1"}],
+        }))
+        .unwrap();
 
         results.truncate(2);
 
-        assert_eq!(results.total_len(), 2);
         assert_eq!(results.messages.len(), 2);
         assert!(results.files.is_empty());
+    }
+
+    /// The three permalink forms Slack returns: a reply, a thread's parent and
+    /// a message outside any thread.
+    #[test]
+    fn a_permalink_names_the_thread_its_message_belongs_to() {
+        let link = "https://example.slack.com/archives/C0123456/p1700000000000200";
+        for (query, expected) in [
+            (
+                "?thread_ts=1700000000.000100&cid=C0123456",
+                Some("1700000000.000100"),
+            ),
+            ("?thread_ts=1700000000.000200", Some("1700000000.000200")),
+            ("", None),
+        ] {
+            assert_eq!(thread_ts_in(&format!("{link}{query}")).as_deref(), expected);
+        }
     }
 
     #[test]

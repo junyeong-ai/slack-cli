@@ -71,7 +71,7 @@ slack-cli search "why did the deploy date change?"
 | Command | What it does |
 |---|---|
 | `messages <ch>` | Reads a channel's messages |
-| `thread <ch> <ts>` | Reads a thread |
+| `thread <ch> <ts>` | Reads a thread. `<ts>` can be any message in it |
 | `search <query>` | Searches the whole workspace (needs a user token) |
 | `search --capabilities` | Reports whether semantic search is available |
 | `users <query>` | Finds users by name or email. By ID: `--id U1,U2` |
@@ -124,7 +124,7 @@ slack-cli search "why did the deploy date change?"
 ```bash
 slack-cli send "#general" -t "Announcement"
 slack-cli send "#general" --markdown-text "A **bold** announcement"
-slack-cli send "#general" -b @blocks.json -t "Text for the notification"
+slack-cli send "#general" -b @blocks.json -t "Text for mobile notifications"
 slack-cli send "#general" --thread 1234.5678 -t "Reply in a thread"
 slack-cli upload "#general" ./report.pdf --comment "Weekly report"
 ```
@@ -133,7 +133,7 @@ slack-cli upload "#general" ./report.pdf --comment "Weekly report"
 |---|---|---|
 | `-t`, `--text` | Slack mrkdwn | Over about 4,000 characters it may become several messages; it is cut at 40,000 |
 | `--markdown-text` | Standard Markdown | At most 12,000 characters. Not with `-t` or `-b` |
-| `-b`, `--blocks` | Block Kit JSON | A `-t` given with it shows in the notification |
+| `-b`, `--blocks` | Block Kit JSON | A `-t` given with it is what mobile notifications and screen readers use |
 | `-a`, `--attachments` | Attachments JSON (legacy) | Use `-b` for anything new |
 | `-m`, `--metadata` | `{event_type, event_payload}` JSON | Goes with a body option. Not for `schedule` |
 
@@ -168,6 +168,8 @@ slack-cli search "deploy" --channel "#release" --after 2026-12-01
 slack-cli search "outage" --modifiers "from:@alice has:pin" --sort timestamp
 ```
 
+- **Query** — a question or a sentence also finds messages with a similar meaning, in a workspace with AI search. A list of keywords finds messages that contain all of them.
+- **Thread** — `thread_ts` in the `--json` output is the thread a message belongs to. A message outside any thread has none.
 - **Scope** — bot messages, archived channels and deleted users are left out. Add them with `--include-bots`, `--include-archived` and `--include-deleted-users`.
 - **Content** — messages by default. Widen it with `--content-types messages,files,channels,users`.
 - **Order** — `--sort timestamp` finds keyword matches only, so the results can differ, not just their order.

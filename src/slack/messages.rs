@@ -3,7 +3,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-use super::core::SlackCore;
+use super::core::{SlackCore, has_warning};
 use crate::slack::{MessageMetadata, SlackMessage};
 
 const REPLIES_PAGE_SIZE: usize = 1000;
@@ -126,22 +126,13 @@ impl MessagePayload {
     }
 }
 
+/// Slack accepts an overlong text and drops the end.
 fn warn_if_truncated(response: &Value) {
-    if is_truncated(response) {
+    if has_warning(response, "message_truncated") {
         tracing::warn!(
             "Slack cut the text at its length limit, so the end is missing from the message"
         );
     }
-}
-
-/// Slack accepts an overlong text, drops the end and says so only in
-/// `warning`, a comma-separated list of codes.
-fn is_truncated(response: &Value) -> bool {
-    response["warning"].as_str().is_some_and(|codes| {
-        codes
-            .split(',')
-            .any(|code| code.trim() == "message_truncated")
-    })
 }
 
 pub struct SlackMessageClient {
