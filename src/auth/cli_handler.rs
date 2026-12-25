@@ -633,17 +633,18 @@ fn print_status_json(
     profile: &Profile,
     verification: Option<&[Verification]>,
 ) -> Result<()> {
+    let tokens: serde_json::Map<_, _> = profile
+        .tokens
+        .iter()
+        .map(|(kind, credential)| (kind.as_str().to_owned(), credential_json(credential)))
+        .collect();
     let mut payload = json!({
         "profile": name,
         "active": active.as_deref() == Some(name),
         "method": profile.method.as_str(),
         "workspace": profile.workspace,
         "client_id": profile.client.as_ref().map(|c| &c.id),
-        "tokens": {
-            "user": profile.tokens.user.as_ref().map(credential_json),
-            "bot": profile.tokens.bot.as_ref().map(credential_json),
-            "app": profile.tokens.app.as_ref().map(credential_json),
-        },
+        "tokens": tokens,
         "authorized_at": rfc3339::format(profile.authorized_at),
     });
     if let Some(verification) = verification {

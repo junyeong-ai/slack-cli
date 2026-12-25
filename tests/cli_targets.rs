@@ -539,7 +539,6 @@ async fn verifying_a_profile_fails_when_slack_refuses_either_of_its_tokens() {
                 "tokens": {
                     "user": token("xoxp-user"),
                     "bot": token("xoxb-revoked"),
-                    "app": token("xapp-token"),
                 },
                 "authorized_at": "2026-01-01T00:00:00Z",
             }},
@@ -570,6 +569,7 @@ async fn verifying_a_profile_fails_when_slack_refuses_either_of_its_tokens() {
 
     assert_eq!(output.status.code(), Some(3), "{output:?}");
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(report["tokens"].get("app").is_none(), "{report}");
     assert_eq!(report["verified"]["user"]["user"], "alice");
     let refusal = report["verified"]["bot"]["error"].as_str().unwrap();
     assert!(refusal.contains("token_revoked"), "{refusal}");
